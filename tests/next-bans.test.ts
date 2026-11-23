@@ -109,7 +109,7 @@ describe('describeBanCandidate', () => {
   it('gives the pick rate, the record and the position pool in one line', () => {
     const azir = nextBanCandidates(history, A.id, { locked: [] })[0]!;
     expect(describeBanCandidate(azir)).toBe(
-      'Azir: picked in 10 of 16 games where it was open (63%), won 8 of 10 with it (likely range 49-94%). ' +
+      'Azir: picked in 10 of 16 games where it was still there on their turn (63%), won 8 of 10 with it (likely range 49-94%). ' +
         '3 of 3 champions this team has picked that can play mid are still open.',
     );
   });
@@ -117,7 +117,7 @@ describe('describeBanCandidate', () => {
   it('gives only counts on a small sample', () => {
     const d = [series('S1', [game(1, { won: true, picks: ['Azir'] })])];
     expect(describeBanCandidate(nextBanCandidates(d, A.id, { locked: [] })[0]!)).toBe(
-      'Azir: picked in 1 of 1 game where it was open, won 1 of 1 with it. Too few games to rank with confidence. ' +
+      'Azir: picked in 1 of 1 game where it was still there on their turn, won 1 of 1 with it. Too few games to rank with confidence. ' +
         '1 of 1 champion this team has picked that can play mid is still open.',
     );
   });

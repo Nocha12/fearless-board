@@ -41,3 +41,18 @@ export const series = (seriesId: string, games: GameRecord[], valid = true): Ser
   teams: [A, B],
   games,
 });
+
+/** A game with the draft actions in the order given, for tests that care who acted first. */
+export const orderedGame = (
+  gameNumber: number,
+  spec: { blue?: TeamRef; won: boolean; order: Array<['ban' | 'pick', TeamRef, string]> },
+): GameRecord => {
+  const blue = spec.blue ?? A;
+  return {
+    gameNumber,
+    blue,
+    red: blue === A ? B : A,
+    winnerId: spec.won ? A.id : B.id,
+    actions: spec.order.map(([type, team, champion], i) => ({ seq: i + 1, type, teamId: team.id, champion })),
+  };
+};
