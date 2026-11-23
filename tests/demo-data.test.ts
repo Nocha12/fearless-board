@@ -1,0 +1,71 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { DEMO_TEAMS, generateDemoSeries } from '../src/demo/generate';
+import { DRAFT_SEQUENCE } from '../src/draft/sequence';
+import { banImpact } from '../src/scouting/ban-impact';
+import { setShiftSummary } from '../src/scouting/set-shifts';
+import { teamDraftProfile } from '../src/scouting/tendencies';
+
+describe('generateDemoSeries', () => {
+  const data = generateDemoSeries();
+  const games = data.flatMap((s) => s.games);
+
+  it('is deterministic for a seed', () => {
+    expect(generateDemoSeries()).toEqual(data);
+    expect(generateDemoSeries(7)).toEqual(generateDemoSeries(7));
+    expect(generateDemoSeries(7)).not.toEqual(data);
+  });
+
+  it('uses only the made-up teams and marks every series as demo', () => {
+    const ids = DEMO_TEAMS.map((t) => t.id);
+    expect(DEMO_TEAMS.every((t) => t.id.startsWith('demo-'))).toBe(true);
+    for (const s of data) {
+      expect(s.seriesId).toMatch(/^demo-\d{3}$/);
+      expect(s.valid).toBe(true);
+      expect(s.teams.every((t) => ids.includes(t.id))).toBe(true);
+    }
+  });
+
+  it('gives every game a full tournament draft with no repeated champion', () => {
+    for (const g of games) {
+      expect(g.actions).toHaveLength(20);
+      expect(g.actions.map((a) => a.type)).toEqual(DRAFT_SEQUENCE.map((s) => s.type));
+      expect(g.actions.map((a) => (a.teamId === g.blue.id ? 'blue' : 'red'))).toEqual(DRAFT_SEQUENCE.map((s) => s.side));
+      expect(new Set(g.actions.map((a) => a.champion)).size).toBe(20);
+    }
+  });
+
+  it('follows hard Fearless: no champion is picked twice in a series, and locked champions are not banned', () => {
+    for (const s of data) {
+      const locked = new Set<string>();
+      for (const g of s.games) {
+        for (const a of g.actions) expect(locked.has(a.champion)).toBe(false);
+        for (const a of g.actions) if (a.type === 'pick') locked.add(a.champion);
+      }
+    }
+  });
+
+  it('ends each series when one team has enough wins', () => {
+    for (const s of data) {
+      const needed = Math.ceil(s.bestOf / 2);
+      const wins = s.teams.map((t) => s.games.filter((g) => g.winnerId === t.id).length);
+      expect(Math.max(...wins)).toBe(needed);
+      expect(Math.min(...wins)).toBeLessThan(needed);
+      expect(s.games.map((g) => g.gameNumber)).toEqual(s.games.map((_, i) => i + 1));
+      const last = s.games.at(-1)!;
+      expect(s.games.filter((g) => g.winnerId === last.winnerId)).toHaveLength(needed);
+    }
+  });
+
+  it('has enough games for every team to show ban impact and late-series shifts without the small-sample caveat', () => {
+    for (const team of DEMO_TEAMS) {
+      expect(banImpact(data, team.id).some((i) => i.enoughSample)).toBe(true);
+      expect(setShiftSummary(teamDraftProfile(data, team.id)).enoughSample).toBe(true);
+    }
+  });
+
+  it('matches the committed example file', () => {
+    const file = JSON.parse(readFileSync(new URL('../data/demo/demo-series.json', import.meta.url), 'utf8'));
+    expect(file).toEqual(data);
+  });
+});

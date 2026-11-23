@@ -10,6 +10,9 @@ Built for the Cloud9 x JetBrains "Sky's The Limit" Hackathon 2026, Category 2 (L
 - Game draft that rejects repeated champions, Fearless-locked champions and skipped picks.
 - Series tracking for hard Fearless (a picked champion is gone for both teams), soft Fearless and standard draft, including how each role pool shrinks by game 3 or 5.
 - Reader for GRID series-event feeds and a per-team draft profile: picks, bans made, bans received, split by game number and side, plus blue-side first pick.
+- Ban impact: for a team's most picked champions, the win rate when the champion is banned or Fearless-locked against the win rate when it is open, how it was denied (ban or lock), and what the team picks instead.
+- Late-series summary: short sentences on how picks and bans change from games 1-2 to games 3-5. With few games the sentence gives the counts and does not claim a trend.
+- Example data with made-up teams (`data/demo/demo-series.json`) so the board can be shown without the licensed match data.
 
 ## Run
 
@@ -30,6 +33,8 @@ npm run ingest          # or STL_DATA_DIR=/path/to/clone npm run ingest
 ```
 
 The extract is written to `data/derived/`, which git ignores. `npm run check:data` fails if any licensed data is tracked.
+
+`data/demo/demo-series.json` is not match data. The four teams are invented and every draft and result is simulated by `src/demo/generate.ts` from hand-written preferences and a fixed seed. Rebuild it with `npm run demo:data`.
 
 ## License
 

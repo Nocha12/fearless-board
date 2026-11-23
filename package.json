@@ -9,6 +9,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "ingest": "tsx scripts/ingest.ts",
+    "demo:data": "tsx scripts/make-demo-data.ts",
     "check:data": "sh scripts/check-no-data.sh"
   },
   "devDependencies": {
