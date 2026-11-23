@@ -1,4 +1,4 @@
-import { mainRoleOf, type Role } from '../data/champion-roles';
+import { mainRoleOf, playsRole, type Role } from '../data/champion-roles';
 import { lockedChampions, type FearlessMode, type Series } from '../draft/series';
 import type { SeriesRecord } from '../ingest/parse-feed';
 import { intervalsOverlap } from './stats';
@@ -22,7 +22,10 @@ export interface BanCandidate {
   banChange: number | null;
   /** True when the 95% ranges of the banned and open win rates do not overlap. */
   banClear: boolean;
-  /** Champions the team has played in this position, and which of them are still open right now. */
+  /**
+   * Champions the team has picked that can play this position according to the position table
+   * (flex picks count in each of their positions), and which of them are still open right now.
+   */
   roleOpen: { role: Role; open: string[]; total: number } | null;
   /**
    * pickRate times the low end of the 95% range of the win rate when picked. A champion the team
@@ -37,8 +40,11 @@ export interface BanCandidate {
 export interface NextBanOptions {
   /** Champions the team cannot pick in the next game: Fearless locks, plus bans already made in this draft. */
   locked: readonly string[];
-  /** How past series are read when working out what was open in each game. */
-  mode?: FearlessMode;
+  /**
+   * Fearless mode the past series were played under, used to work out what was open in each past
+   * game. Match records do not carry it; the default is hard, which is what the hackathon data follows.
+   */
+  historyMode?: FearlessMode;
   minSample?: number;
   top?: number;
   opponentId?: string;
@@ -51,7 +57,7 @@ export interface NextBanOptions {
 export const nextBanCandidates = (records: readonly SeriesRecord[], teamId: string, options: NextBanOptions): BanCandidate[] => {
   const minSample = options.minSample ?? 5;
   const locked = new Set(options.locked);
-  const games = teamGames(records, teamId, options);
+  const games = teamGames(records, teamId, { mode: options.historyMode ?? 'hard', opponentId: options.opponentId });
   const played = [...countPicks(games).keys()].sort((a, b) => a.localeCompare(b));
 
   const candidates = played
@@ -63,7 +69,7 @@ export const nextBanCandidates = (records: readonly SeriesRecord[], teamId: stri
       const banned = winRecord(split.banned);
       const pickRate = available.games ? picked.games / available.games : 0;
       const role = mainRoleOf(champion);
-      const pool = role ? played.filter((c) => mainRoleOf(c) === role) : [];
+      const pool = role ? played.filter((c) => playsRole(c, role)) : [];
       return {
         champion,
         role,
@@ -90,20 +96,20 @@ export const nextBanCandidates = (records: readonly SeriesRecord[], teamId: stri
 };
 
 /**
- * Same ranking for a series being played on the board: the locks and the Fearless mode come from
- * the series. `team` is the scouted team's name in the series, `teamId` its id in the match records.
+ * Same ranking for a series being played on the board: the locks come from the series and its
+ * Fearless mode. Past series are still read with `historyMode`, whatever the mode of this series.
+ * `team` is the scouted team's name in the series, `teamId` its id in the match records.
  */
 export const nextBansForSeries = (
   records: readonly SeriesRecord[],
   series: Series,
   scouted: { team: string; teamId: string },
-  options: Omit<NextBanOptions, 'locked' | 'mode'> = {},
+  options: Omit<NextBanOptions, 'locked'> = {},
 ): BanCandidate[] => {
   if (series.winner) throw new Error('series already decided');
   return nextBanCandidates(records, scouted.teamId, {
     ...options,
     locked: lockedChampions(series, scouted.team),
-    mode: series.mode,
   });
 };
 
@@ -113,8 +119,8 @@ const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' 
 /** One line for the board. On a small sample it gives the counts and says so, without a percentage. */
 export const describeBanCandidate = (c: BanCandidate): string => {
   const pool = c.roleOpen
-    ? ` ${c.roleOpen.open.length} of ${c.roleOpen.total} ${c.roleOpen.role} ${c.roleOpen.total === 1 ? 'champion' : 'champions'} ` +
-      `this team has played ${c.roleOpen.open.length === 1 ? 'is' : 'are'} still open.`
+    ? ` ${c.roleOpen.open.length} of ${c.roleOpen.total} ${c.roleOpen.total === 1 ? 'champion' : 'champions'} this team has picked ` +
+      `that can play ${c.roleOpen.role} ${c.roleOpen.open.length === 1 ? 'is' : 'are'} still open.`
     : '';
   const head = `${c.champion}: picked in ${c.picked.games} of ${plural(c.openGames, 'game')} where it was open`;
   const record = `won ${c.picked.wins} of ${c.picked.games} with it`;

@@ -4,6 +4,7 @@ import { createReadStream, mkdirSync, readdirSync, writeFileSync } from 'node:fs
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { createZstdDecompress } from 'node:zlib';
+import { mainRoleOf } from '../src/data/champion-roles';
 import { parseSeriesFeed, type SeriesRecord } from '../src/ingest/parse-feed';
 
 const dataDir = resolve(process.env.STL_DATA_DIR ?? '../stl-hackathon-2026-grid-starter');
@@ -35,3 +36,7 @@ mkdirSync(outDir, { recursive: true });
 writeFileSync(join(outDir, 'lol-drafts.json'), JSON.stringify(records));
 const games = records.reduce((n, r) => n + r.games.length, 0);
 console.log(`series ${records.length}, games ${games}, skipped ${skipped}, invalid ${records.filter((r) => !r.valid).length}`);
+const unknown = [...new Set(records.flatMap((r) => r.games.flatMap((g) => g.actions.map((a) => a.champion))))]
+  .filter((c) => mainRoleOf(c) === null)
+  .sort();
+if (unknown.length) console.warn(`not in the position table (src/data/champion-roles.ts): ${unknown.join(', ')}`);

@@ -9,6 +9,9 @@ describe('champion roles', () => {
     expect(rolesOf('Taliyah')).toEqual(['mid', 'jungle']);
     expect(playsRole('Taliyah', 'jungle')).toBe(true);
     expect(playsRole('Azir', 'jungle')).toBe(false);
+    expect(mainRoleOf('Zyra')).toBe('jungle');
+    expect(mainRoleOf("Vel'Koz")).toBe('support');
+    expect(mainRoleOf('Heimerdinger')).not.toBeNull();
   });
 
   it('answers "unknown" for a champion that is not in the table instead of guessing', () => {

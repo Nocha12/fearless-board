@@ -21,7 +21,10 @@ export interface BanImpact {
   picked: WinRecord;
   /** Games where the team could have picked it (their own ban counts as a choice, so it stays here). */
   available: WinRecord;
-  /** Open games from game 2 on: the fair comparison for `locked`, since a lock cannot exist in game 1. */
+  /**
+   * Open games from game 2 on, the baseline for `locked`: a lock cannot exist in game 1. It is closer
+   * than all open games but still not like for like, since locks pile up in games 3-5 of long series.
+   */
   availableLate: WinRecord;
   /** Games where the opponent banned it while it was not locked. */
   banned: WinRecord;
@@ -35,10 +38,16 @@ export interface BanImpact {
   banChange: number | null;
   /** locked win rate minus availableLate win rate; null when either side has no games. */
   lockChange: number | null;
-  /** True when the 95% ranges of the banned and open win rates do not overlap. A strict test: it rarely fires by chance. */
+  /**
+   * True when the 95% ranges of the banned and open win rates do not overlap, in either direction.
+   * Strict for one comparison; nothing is corrected for looking at many champions at once.
+   */
   banClear: boolean;
   lockClear: boolean;
-  /** Picks in the denied games; same position only, unless the position is unknown or `anyRole` is set. */
+  /**
+   * Picks in the denied games, ordered by how much their share grew against the open games.
+   * Same position only, unless the position is unknown or `anyRole` is set.
+   */
   replacements: Replacement[];
   /** False when the banned or the open side has fewer games than `minSample`: show the counts, do not draw a conclusion. */
   enoughSample: boolean;
@@ -119,11 +128,14 @@ export const banImpact = (records: readonly SeriesRecord[], teamId: string, opti
     };
   });
 
-  // Enough games first, then effects that are outside the error range, then the biggest drop.
+  // Enough games first, then drops that are outside the error range, then the biggest drop.
+  // A champion that was never banned has no drop to rank and goes last in its group.
+  const clearDrop = (i: BanImpact): number => Number(i.banClear && (i.banChange ?? 0) < 0);
   return impacts.sort(
     (a, b) =>
       Number(b.enoughSample) - Number(a.enoughSample) ||
-      Number(b.banClear) - Number(a.banClear) ||
+      clearDrop(b) - clearDrop(a) ||
+      Number(a.banChange === null) - Number(b.banChange === null) ||
       (a.banChange ?? 0) - (b.banChange ?? 0) ||
       b.picked.games - a.picked.games ||
       a.champion.localeCompare(b.champion),
@@ -146,7 +158,7 @@ export const describeBanImpact = (i: BanImpact): string => {
       `against ${plural(i.available.wins, 'win')} in ${i.available.games} with it open. Too few games to call it a trend.`
     );
   }
-  const top = i.replacements[0];
+  const top = [...i.replacements].sort((a, b) => b.count - a.count || a.champion.localeCompare(b.champion))[0];
   return (
     `With ${i.champion} banned: ${pct(i.banned.winRate)} wins (${withRange(i.banned)}) ` +
     `vs ${pct(i.available.winRate)} with it open (${withRange(i.available)}). ${verdict(i.banClear)}` +
@@ -156,7 +168,7 @@ export const describeBanImpact = (i: BanImpact): string => {
 
 /**
  * One line on Fearless locks, kept apart from bans: locked games are all game 2 or later,
- * so they are compared with open games from game 2 on. Null when the champion was never locked.
+ * so they are compared with open games from game 2 on (game 1 left out). Null when the champion was never locked.
  */
 export const describeLockImpact = (i: BanImpact): string | null => {
   if (i.locked.games === 0) return null;

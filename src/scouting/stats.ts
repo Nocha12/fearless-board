@@ -11,7 +11,7 @@ const Z = 1.96;
  * `wins` out of `games`. Unlike the plain +/- formula it behaves on small samples and at 0% or 100%.
  */
 export const wilsonInterval = (wins: number, games: number): Interval | null => {
-  if (wins < 0 || wins > games) throw new Error(`wins ${wins} out of ${games} games is not possible`);
+  if (!Number.isInteger(wins) || !Number.isInteger(games) || wins < 0 || wins > games) throw new Error(`wins ${wins} out of ${games} games is not possible`);
   if (games === 0) return null;
   const p = wins / games;
   const z2 = Z * Z;

@@ -2,6 +2,8 @@
 // on draft actions, so this table is what lets the board compare a champion only with others
 // played in the same position. Main position first; flex picks list their other positions after it.
 // A champion missing here is treated as "position unknown" rather than guessed.
+// Main positions are a judgment call for flex picks (Tristana, Karma, Swain, Xerath and the like)
+// and shift between seasons: correct the table rather than trusting it over what a team actually does.
 
 export const ROLE_NAMES = ['top', 'jungle', 'mid', 'bot', 'support'] as const;
 export type Role = (typeof ROLE_NAMES)[number];
@@ -23,7 +25,7 @@ export const CHAMPION_ROLES: Readonly<Record<string, readonly Role[]>> = {
   Illaoi: ['top'],
   Irelia: ['top', 'mid'],
   Jax: ['top', 'jungle'],
-  Jayce: ['top', 'mid'],
+  Jayce: ['top', 'mid', 'jungle'],
   "K'Sante": ['top'],
   Kayle: ['top'],
   Kennen: ['top'],
@@ -40,7 +42,7 @@ export const CHAMPION_ROLES: Readonly<Record<string, readonly Role[]>> = {
   Sett: ['top'],
   Shen: ['top', 'support'],
   Singed: ['top'],
-  Sion: ['top'],
+  Sion: ['top', 'jungle'],
   Teemo: ['top'],
   Tryndamere: ['top'],
   Urgot: ['top'],
@@ -77,7 +79,7 @@ export const CHAMPION_ROLES: Readonly<Record<string, readonly Role[]>> = {
   Sejuani: ['jungle'],
   Shaco: ['jungle'],
   Shyvana: ['jungle'],
-  Skarner: ['jungle'],
+  Skarner: ['jungle', 'top'],
   Trundle: ['jungle', 'top'],
   Udyr: ['jungle'],
   Vi: ['jungle'],
@@ -85,7 +87,8 @@ export const CHAMPION_ROLES: Readonly<Record<string, readonly Role[]>> = {
   Warwick: ['jungle'],
   Wukong: ['jungle', 'top'],
   'Xin Zhao': ['jungle'],
-  Zac: ['jungle'],
+  Zac: ['jungle', 'top'],
+  Zyra: ['jungle', 'support'],
   // mid
   Ahri: ['mid'],
   Akali: ['mid'],
@@ -96,11 +99,12 @@ export const CHAMPION_ROLES: Readonly<Record<string, readonly Role[]>> = {
   Aurora: ['mid', 'top'],
   Azir: ['mid'],
   Cassiopeia: ['mid'],
-  Corki: ['mid'],
+  Corki: ['mid', 'bot'],
   Diana: ['mid', 'jungle'],
   Ekko: ['mid', 'jungle'],
   Fizz: ['mid'],
-  Galio: ['mid'],
+  Galio: ['mid', 'support'],
+  Heimerdinger: ['mid', 'support'],
   Hwei: ['mid'],
   Kassadin: ['mid'],
   Katarina: ['mid'],
@@ -112,7 +116,7 @@ export const CHAMPION_ROLES: Readonly<Record<string, readonly Role[]>> = {
   Orianna: ['mid'],
   Qiyana: ['mid'],
   Ryze: ['mid'],
-  Sylas: ['mid'],
+  Sylas: ['mid', 'jungle'],
   Syndra: ['mid'],
   Taliyah: ['mid', 'jungle'],
   Talon: ['mid', 'jungle'],
@@ -127,16 +131,16 @@ export const CHAMPION_ROLES: Readonly<Record<string, readonly Role[]>> = {
   Zoe: ['mid'],
   // bot
   Aphelios: ['bot'],
-  Ashe: ['bot'],
+  Ashe: ['bot', 'support'],
   Caitlyn: ['bot'],
   Draven: ['bot'],
   Ezreal: ['bot'],
   Jhin: ['bot'],
   Jinx: ['bot'],
   "Kai'Sa": ['bot'],
-  Kalista: ['bot'],
+  Kalista: ['bot', 'support'],
   "Kog'Maw": ['bot'],
-  Lucian: ['bot'],
+  Lucian: ['bot', 'mid'],
   'Miss Fortune': ['bot'],
   Nilah: ['bot'],
   Samira: ['bot'],
@@ -144,7 +148,7 @@ export const CHAMPION_ROLES: Readonly<Record<string, readonly Role[]>> = {
   Smolder: ['bot', 'mid'],
   Tristana: ['bot', 'mid'],
   Twitch: ['bot'],
-  Varus: ['bot'],
+  Varus: ['bot', 'mid'],
   Vayne: ['bot'],
   Xayah: ['bot'],
   Yunara: ['bot'],
@@ -178,10 +182,10 @@ export const CHAMPION_ROLES: Readonly<Record<string, readonly Role[]>> = {
   'Tahm Kench': ['support', 'top'],
   Taric: ['support'],
   Thresh: ['support'],
+  "Vel'Koz": ['support', 'mid'],
   Xerath: ['support', 'mid'],
   Yuumi: ['support'],
   Zilean: ['support', 'mid'],
-  Zyra: ['jungle', 'support'],
 };
 
 export const rolesOf = (champion: string): readonly Role[] => CHAMPION_ROLES[champion] ?? [];

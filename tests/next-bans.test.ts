@@ -35,16 +35,35 @@ describe('nextBanCandidates', () => {
     expect(by('Vi').score).toBeCloseTo(0.7 * 0.3876, 3);
   });
 
-  it('ranks by score, so one lucky game does not jump the queue', () => {
+  it('ranks by score among champions with enough games', () => {
     expect(ranked.map((c) => c.champion)).toEqual(['Azir', 'Vi', 'Ahri', 'Sejuani', 'Corki']);
+  });
+
+  it('keeps a champion with one lucky game below those with enough games', () => {
     const lucky = [...history, series('z', [game(1, { won: true, picks: ['Zed', 'Vi'] })])];
     const withZed = nextBanCandidates(lucky, A.id, { locked: [] });
     const zed = withZed.find((c) => c.champion === 'Zed')!;
     expect(zed.picked.winRate).toBe(1);
     expect(zed.enoughSample).toBe(false);
-    // One win in one game: below every champion that has enough games.
     const order = withZed.map((c) => c.champion);
     expect(order.indexOf('Zed')).toBeGreaterThan(order.indexOf('Sejuani'));
+  });
+
+  it('prefers a long solid record over a short perfect one at the same pick rate', () => {
+    // Zed: open in 10 games, picked in 5, won 5 of 5. Vi: open in 80, picked in 40, won 30 of 40.
+    // Both have enough games and a 50% pick rate; the plain win rate would put Zed first.
+    const d = [
+      ...many('v', 40, 30, { picks: ['Vi'], oppBans: ['Zed'] }),
+      ...many('z', 5, 5, { picks: ['Zed'] }),
+      ...many('x', 5, 0, { picks: ['Ahri'] }),
+      ...many('y', 30, 0, { picks: ['Ahri'], oppBans: ['Zed'] }),
+    ];
+    const r = nextBanCandidates(d, A.id, { locked: [] });
+    const zed = r.find((c) => c.champion === 'Zed')!;
+    const vi = r.find((c) => c.champion === 'Vi')!;
+    expect([zed.enoughSample, vi.enoughSample]).toEqual([true, true]);
+    expect([zed.pickRate, vi.pickRate]).toEqual([0.5, 0.5]);
+    expect(r.map((c) => c.champion).slice(0, 2)).toEqual(['Vi', 'Zed']);
   });
 
   it('leaves out champions that are already locked', () => {
@@ -57,6 +76,13 @@ describe('nextBanCandidates', () => {
     const afterAzir = nextBanCandidates(history, A.id, { locked: ['Azir'] });
     expect(afterAzir.find((c) => c.champion === 'Ahri')!.roleOpen).toEqual({ role: 'mid', open: ['Ahri', 'Corki'], total: 3 });
     expect(afterAzir.find((c) => c.champion === 'Vi')!.roleOpen).toEqual({ role: 'jungle', open: ['Sejuani', 'Vi'], total: 2 });
+  });
+
+  it('counts a flex champion in every position it can play', () => {
+    const d = [...history, ...many('t', 6, 3, { picks: ['Taliyah'] })];
+    const r = nextBanCandidates(d, A.id, { locked: [] });
+    expect(r.find((c) => c.champion === 'Vi')!.roleOpen).toEqual({ role: 'jungle', open: ['Sejuani', 'Taliyah', 'Vi'], total: 3 });
+    expect(r.find((c) => c.champion === 'Azir')!.roleOpen!.open).toContain('Taliyah');
   });
 
   it('has no position pool for a champion missing from the position table', () => {
@@ -75,7 +101,7 @@ describe('nextBanCandidates', () => {
     // Azir was picked in game 1, so in game 2 it was not open to Alpha under hard Fearless.
     const d = [series('S1', [game(1, { won: true, picks: ['Azir'] }), game(2, { won: true, picks: ['Corki'] })])];
     expect(nextBanCandidates(d, A.id, { locked: [] }).find((c) => c.champion === 'Azir')!.openGames).toBe(1);
-    expect(nextBanCandidates(d, A.id, { locked: [], mode: 'none' }).find((c) => c.champion === 'Azir')!.openGames).toBe(2);
+    expect(nextBanCandidates(d, A.id, { locked: [], historyMode: 'none' }).find((c) => c.champion === 'Azir')!.openGames).toBe(2);
   });
 });
 
@@ -84,7 +110,7 @@ describe('describeBanCandidate', () => {
     const azir = nextBanCandidates(history, A.id, { locked: [] })[0]!;
     expect(describeBanCandidate(azir)).toBe(
       'Azir: picked in 10 of 16 games where it was open (63%), won 8 of 10 with it (likely range 49-94%). ' +
-        '3 of 3 mid champions this team has played are still open.',
+        '3 of 3 champions this team has picked that can play mid are still open.',
     );
   });
 
@@ -92,7 +118,7 @@ describe('describeBanCandidate', () => {
     const d = [series('S1', [game(1, { won: true, picks: ['Azir'] })])];
     expect(describeBanCandidate(nextBanCandidates(d, A.id, { locked: [] })[0]!)).toBe(
       'Azir: picked in 1 of 1 game where it was open, won 1 of 1 with it. Too few games to rank with confidence. ' +
-        '1 of 1 mid champion this team has played is still open.',
+        '1 of 1 champion this team has picked that can play mid is still open.',
     );
   });
 });
@@ -137,6 +163,29 @@ describe('nextBansForSeries', () => {
     const names = nextBansForSeries(history, live, { team: 'Alpha', teamId: A.id }).map((c) => c.champion);
     expect(names).toContain('Vi');
     expect(names).not.toContain('Azir');
+  });
+
+  it('reads past series as hard Fearless whatever the mode of the series in progress', () => {
+    // Past series: Azir picked in game 1, so it was not open to Alpha in game 2.
+    const past = [series('S1', [game(1, { won: true, picks: ['Azir'] }), game(2, { won: true, picks: ['Corki'] })])];
+    for (const mode of ['hard', 'soft', 'none'] as const) {
+      const live = newSeries({ teamA: 'Us', teamB: 'Alpha', bestOf: 5, mode });
+      const azir = nextBansForSeries(past, live, { team: 'Alpha', teamId: A.id }).find((c) => c.champion === 'Azir')!;
+      expect(azir.openGames, mode).toBe(1);
+    }
+    const live = newSeries({ teamA: 'Us', teamB: 'Alpha', bestOf: 5, mode: 'none' });
+    const std = nextBansForSeries(past, live, { team: 'Alpha', teamId: A.id }, { historyMode: 'none' });
+    expect(std.find((c) => c.champion === 'Azir')!.openGames).toBe(2);
+  });
+
+  it('locks nothing in a standard-draft series', () => {
+    let live = newSeries({ teamA: 'Us', teamB: 'Alpha', bestOf: 5, mode: 'none' });
+    live = recordGame(live, {
+      blueTeam: 'Us',
+      draft: draftWith(['Gnar', 'Vi', 'Syndra', 'Jinx', 'Rell'], ['Ornn', 'Maokai', 'Azir', 'Varus', 'Rakan'], 'g1'),
+      winner: 'Us',
+    });
+    expect(nextBansForSeries(history, live, { team: 'Alpha', teamId: A.id })[0]!.champion).toBe('Azir');
   });
 
   it('refuses a series that is already decided', () => {

@@ -164,6 +164,69 @@ describe('banImpact', () => {
     expect(ranked.map((x) => x.champion).slice(0, 2)).toEqual(['Azir', 'Jinx']);
   });
 
+  it('does not rank a champion on top because the team clearly wins more when it is banned', () => {
+    const many = (id: string, n: number, spec: Parameters<typeof game>[1]) =>
+      Array.from({ length: n }, (_, i) => series(`${id}${i}`, [game(1, spec)]));
+    const d = [
+      // Azir: 0 of 36 open, 30 of 30 banned. Clear, but in the wrong direction for a ban.
+      ...many('a', 36, { won: false, picks: ['Azir', 'Jinx'] }),
+      ...many('b', 30, { won: true, picks: ['Corki', 'Jinx'], oppBans: ['Azir'] }),
+      // Jinx: 30 of 60 open, 0 of 6 banned.
+      ...many('c', 6, { won: false, picks: ['Azir', 'Ashe'], oppBans: ['Jinx'] }),
+    ];
+    const ranked = banImpact(d, A.id);
+    expect(ranked.find((x) => x.champion === 'Azir')!.banClear).toBe(true);
+    expect(ranked.find((x) => x.champion === 'Azir')!.banChange!).toBeGreaterThan(0);
+    expect(ranked[0]!.champion).toBe('Jinx');
+  });
+
+  it('ranks a champion that was never banned after the ones with a measured drop', () => {
+    const d = [
+      series('S1', [game(1, { won: true, picks: ['Azir', 'Vi'] })]),
+      series('S2', [game(1, { won: true, picks: ['Azir', 'Vi'] })]),
+      series('S3', [game(1, { won: false, picks: ['Azir', 'Sejuani'], oppBans: ['Vi'] })]),
+    ];
+    // Both below the sample bar. Vi has a measured drop; Azir (picked more) has no banned game at all.
+    expect(banImpact(d, A.id).map((x) => x.champion).slice(0, 2)).toEqual(['Vi', 'Azir']);
+    expect(banImpact(d, A.id).find((x) => x.champion === 'Azir')!.banChange).toBeNull();
+  });
+
+  it('keeps a game where the team banned the champion itself among the open games', () => {
+    const d = [
+      series('S1', [game(1, { won: true, picks: ['Azir'] })]),
+      series('S2', [game(1, { won: false, picks: ['Corki'], bans: ['Azir'] })]),
+    ];
+    const azir = banImpact(d, A.id).find((x) => x.champion === 'Azir')!;
+    expect(azir.available.games).toBe(2);
+    expect(azir.banned.games).toBe(0);
+  });
+
+  it('counts a game as locked, not banned, when the opponent bans a champion Fearless already locked', () => {
+    const d = [series('S1', [game(1, { won: true, picks: ['Azir'] }), game(2, { won: false, picks: ['Corki'], oppBans: ['Azir'] })])];
+    for (const mode of ['hard', 'soft'] as const) {
+      const azir = banImpact(d, A.id, { mode }).find((x) => x.champion === 'Azir')!;
+      expect([azir.locked.games, azir.banned.games, azir.available.games]).toEqual([1, 0, 1]);
+    }
+  });
+
+  it('calls a lock effect clear when the locked and later-open ranges do not overlap', () => {
+    const d = [
+      // 20 series: Azir taken in game 1, so locked in game 2, which is lost.
+      ...Array.from({ length: 20 }, (_, i) =>
+        series(`k${i}`, [game(1, { won: true, picks: ['Azir'] }), game(2, { won: false, picks: ['Corki'] })]),
+      ),
+      // 20 series: Azir still open in game 2, which is won.
+      ...Array.from({ length: 20 }, (_, i) =>
+        series(`o${i}`, [game(1, { won: false, picks: ['Corki'] }), game(2, { won: true, picks: ['Azir'] })]),
+      ),
+    ];
+    const azir = banImpact(d, A.id).find((x) => x.champion === 'Azir')!;
+    expect(azir.locked).toMatchObject({ games: 20, wins: 0 });
+    expect(azir.availableLate).toMatchObject({ games: 20, wins: 20 });
+    expect(azir.lockClear).toBe(true);
+    expect(describeLockImpact(azir)).toContain('The ranges do not overlap.');
+  });
+
   it('puts reliable results first, biggest win rate drop when banned on top', () => {
     const ranked = banImpact(data, A.id, { minSample: 1 });
     expect(ranked[0]!.champion).toBe('Azir');
@@ -178,6 +241,22 @@ describe('describeBanImpact', () => {
       'With Azir banned: 0% wins (0 of 1, likely range 0-79%) vs 67% with it open (2 of 3, likely range 21-94%). ' +
         'The ranges overlap, so the gap may be chance. Most common mid replacement: Corki (2 of 3 games without Azir).',
     );
+  });
+
+  it('names the replacement picked most often, not the one whose share grew most', () => {
+    const many = (id: string, n: number, spec: Parameters<typeof game>[1]) =>
+      Array.from({ length: n }, (_, i) => series(`${id}${i}`, [game(1, spec)]));
+    const d = [
+      // Azir open in 8 games: Azir twice, Corki six times. Banned in 4: Corki three times, Ahri once.
+      ...many('a', 2, { won: true, picks: ['Azir'] }),
+      ...many('b', 6, { won: true, picks: ['Corki'] }),
+      ...many('c', 3, { won: false, picks: ['Corki'], oppBans: ['Azir'] }),
+      ...many('e', 1, { won: false, picks: ['Ahri'], oppBans: ['Azir'] }),
+    ];
+    const azir = banImpact(d, A.id, { minSample: 1 }).find((x) => x.champion === 'Azir')!;
+    // Ahri's share grew most (0% to 25%), so it leads the list; Corki is still the most common.
+    expect(azir.replacements[0]!.champion).toBe('Ahri');
+    expect(describeBanImpact(azir)).toContain('Most common mid replacement: Corki (3 of 4 games without Azir).');
   });
 
   it('does not state a trend on a small sample', () => {

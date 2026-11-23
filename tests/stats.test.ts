@@ -31,6 +31,8 @@ describe('wilsonInterval', () => {
     expect(wilsonInterval(0, 0)).toBeNull();
     expect(() => wilsonInterval(4, 3)).toThrow();
     expect(() => wilsonInterval(-1, 3)).toThrow();
+    expect(() => wilsonInterval(1.5, 3)).toThrow();
+    expect(() => wilsonInterval(Number.NaN, 3)).toThrow();
   });
 });
 
