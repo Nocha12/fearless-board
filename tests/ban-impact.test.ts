@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { banImpact, describeBanImpact } from '../src/scouting/ban-impact';
+import { banImpact, describeBanImpact, describeLockImpact } from '../src/scouting/ban-impact';
 import { A, game, series } from './helpers/records';
 
 // Azir for Alpha: free in 3 games (2 wins), denied in 3 games (1 win: 2 Fearless locks, 1 ban).
@@ -20,9 +20,9 @@ describe('banImpact', () => {
   const azir = banImpact(data, A.id).find((x) => x.champion === 'Azir')!;
 
   it('splits the team games by whether the champion was open to them', () => {
-    expect(azir.available).toEqual({ games: 3, wins: 2, winRate: 2 / 3 });
-    expect(azir.denied).toEqual({ games: 3, wins: 1, winRate: 1 / 3 });
-    expect(azir.picked).toEqual({ games: 2, wins: 2, winRate: 1 });
+    expect(azir.available).toMatchObject({ games: 3, wins: 2, winRate: 2 / 3 });
+    expect(azir.denied).toMatchObject({ games: 3, wins: 1, winRate: 1 / 3 });
+    expect(azir.picked).toMatchObject({ games: 2, wins: 2, winRate: 1 });
   });
 
   it('says how the champion was denied: opponent ban or Fearless lock', () => {
@@ -30,8 +30,33 @@ describe('banImpact', () => {
     expect(azir.deniedByLock).toBe(2);
   });
 
-  it('reports the win rate change when denied', () => {
-    expect(azir.winRateChange).toBeCloseTo(-1 / 3);
+  it('keeps the win rate when banned apart from the win rate when Fearless-locked', () => {
+    expect(azir.banned).toMatchObject({ games: 1, wins: 0, winRate: 0 });
+    expect(azir.locked).toMatchObject({ games: 2, wins: 1, winRate: 0.5 });
+    expect(azir.banChange).toBeCloseTo(0 - 2 / 3);
+  });
+
+  it('compares locked games only with open games from game 2 on, where a lock is possible', () => {
+    // Open to Alpha after game 1 only in S2 game 2 (a win).
+    expect(azir.availableLate).toMatchObject({ games: 1, wins: 1, winRate: 1 });
+    expect(azir.lockChange).toBeCloseTo(0.5 - 1);
+  });
+
+  it('puts a 95% range next to every win rate', () => {
+    // Wilson interval for 2 of 3 and 1 of 2.
+    expect(azir.available.range!.low).toBeCloseTo(0.2077, 3);
+    expect(azir.available.range!.high).toBeCloseTo(0.9385, 3);
+    expect(azir.locked.range!.low).toBeCloseTo(0.0945, 3);
+    expect(azir.locked.range!.high).toBeCloseTo(0.9055, 3);
+  });
+
+  it('calls a ban effect clear only when the banned and open ranges do not overlap', () => {
+    expect(azir.banClear).toBe(false);
+    const wins = Array.from({ length: 20 }, (_, i) => series(`W${i}`, [game(1, { won: true, picks: ['Azir'] })]));
+    const losses = Array.from({ length: 20 }, (_, i) => series(`L${i}`, [game(1, { won: false, picks: ['Corki'], oppBans: ['Azir'] })]));
+    const clear = banImpact([...wins, ...losses], A.id).find((x) => x.champion === 'Azir')!;
+    expect(clear.banClear).toBe(true);
+    expect(describeBanImpact(clear)).toContain('The ranges do not overlap.');
   });
 
   it('lists what the team picks instead, with both samples', () => {
@@ -47,9 +72,36 @@ describe('banImpact', () => {
     expect(azir.replacements.map((r) => r.champion)).not.toContain('Azir');
   });
 
+  it('shows only replacements that play the same position', () => {
+    // Vi, Maokai and Skarner were also picked in the games without Azir, but they are junglers.
+    expect(azir.role).toBe('mid');
+    expect(azir.replacements.map((r) => r.champion)).toEqual(['Corki', 'Taliyah']);
+    const all = banImpact(data, A.id, { anyRole: true }).find((x) => x.champion === 'Azir')!;
+    expect(all.replacements.map((r) => r.champion)).toEqual(expect.arrayContaining(['Corki', 'Maokai', 'Skarner', 'Vi']));
+  });
+
+  it('counts a flex pick as a replacement when it can play the position', () => {
+    const d = [
+      series('S1', [game(1, { won: true, picks: ['Vi'] })]),
+      series('S2', [game(1, { won: true, picks: ['Taliyah', 'Azir'], oppBans: ['Vi'] })]),
+    ];
+    const vi = banImpact(d, A.id).find((x) => x.champion === 'Vi')!;
+    expect(vi.replacements.map((r) => r.champion)).toEqual(['Taliyah']);
+  });
+
+  it('falls back to every pick when the position of the champion is not in the table', () => {
+    const d = [
+      series('S1', [game(1, { won: true, picks: ['Mystery'] })]),
+      series('S2', [game(1, { won: true, picks: ['Azir', 'Vi'], oppBans: ['Mystery'] })]),
+    ];
+    const m = banImpact(d, A.id).find((x) => x.champion === 'Mystery')!;
+    expect(m.role).toBeNull();
+    expect(m.replacements.map((r) => r.champion)).toEqual(['Azir', 'Vi']);
+  });
+
   it('flags small samples instead of trusting them', () => {
     expect(azir.enoughSample).toBe(false);
-    expect(banImpact(data, A.id, { minSample: 3 }).find((x) => x.champion === 'Azir')!.enoughSample).toBe(true);
+    expect(banImpact(data, A.id, { minSample: 1 }).find((x) => x.champion === 'Azir')!.enoughSample).toBe(true);
   });
 
   it('ignores Fearless locks in standard draft', () => {
@@ -78,29 +130,88 @@ describe('banImpact', () => {
     const d = [series('S1', [game(1, { won: true, picks: ['Azir'] })]), series('S2', [game(1, { won: false, picks: ['Azir'] })], false)];
     const only = banImpact(d, A.id)[0]!;
     expect(only.available.games).toBe(1);
-    expect(only.denied).toEqual({ games: 0, wins: 0, winRate: null });
-    expect(only.winRateChange).toBeNull();
+    expect(only.denied).toEqual({ games: 0, wins: 0, winRate: null, range: null });
+    expect(only.banChange).toBeNull();
+    expect(only.lockChange).toBeNull();
   });
 
-  it('puts reliable results first, biggest win rate drop on top', () => {
-    const ranked = banImpact(data, A.id, { minSample: 3 });
+  it('judges the sample on banned games, not on locked ones', () => {
+    // Azir: 3 open games, 2 locked, 1 banned.
+    expect(banImpact(data, A.id, { minSample: 2 }).find((x) => x.champion === 'Azir')!.enoughSample).toBe(false);
+    expect(banImpact(data, A.id, { minSample: 1 }).find((x) => x.champion === 'Azir')!.enoughSample).toBe(true);
+    expect(banImpact(data, A.id, { minSample: 2 }).find((x) => x.champion === 'Azir')!.enoughLockSample).toBe(false);
+  });
+
+  it('ranks a clear ban effect above a bigger drop that may be chance', () => {
+    const many = (id: string, n: number, spec: Parameters<typeof game>[1]) =>
+      Array.from({ length: n }, (_, i) => series(`${id}${i}`, [game(1, spec)]));
+    const d = [
+      // Azir: 71 of 105 open, 40 of 100 banned. A smaller drop, but the ranges do not overlap.
+      ...many('a', 70, { won: true, picks: ['Azir', 'Jinx'] }),
+      ...many('b', 30, { won: false, picks: ['Azir', 'Jinx'] }),
+      ...many('c', 40, { won: true, picks: ['Corki', 'Jinx'], oppBans: ['Azir'] }),
+      ...many('d', 60, { won: false, picks: ['Corki', 'Jinx'], oppBans: ['Azir'] }),
+      // Jinx: 110 of 200 open, 1 of 5 banned. A bigger drop, but 5 games leave a wide range.
+      ...many('e', 1, { won: true, picks: ['Azir', 'Ashe'], oppBans: ['Jinx'] }),
+      ...many('f', 4, { won: false, picks: ['Azir', 'Ashe'], oppBans: ['Jinx'] }),
+    ];
+    const ranked = banImpact(d, A.id);
+    const azir = ranked.find((x) => x.champion === 'Azir')!;
+    const jinx = ranked.find((x) => x.champion === 'Jinx')!;
+    expect(jinx.enoughSample).toBe(true);
+    expect(jinx.banChange!).toBeLessThan(azir.banChange!);
+    expect([azir.banClear, jinx.banClear]).toEqual([true, false]);
+    expect(ranked.map((x) => x.champion).slice(0, 2)).toEqual(['Azir', 'Jinx']);
+  });
+
+  it('puts reliable results first, biggest win rate drop when banned on top', () => {
+    const ranked = banImpact(data, A.id, { minSample: 1 });
     expect(ranked[0]!.champion).toBe('Azir');
     expect(ranked.findIndex((x) => !x.enoughSample)).toBeGreaterThan(0);
   });
 });
 
 describe('describeBanImpact', () => {
-  it('states the change with both samples when there are enough games', () => {
-    const azir = banImpact(data, A.id, { minSample: 3 }).find((x) => x.champion === 'Azir')!;
+  it('states the banned and open win rates with samples and ranges when there are enough games', () => {
+    const azir = banImpact(data, A.id, { minSample: 1 }).find((x) => x.champion === 'Azir')!;
     expect(describeBanImpact(azir)).toBe(
-      'Without Azir: 33% wins (1 of 3) vs 67% with it open (2 of 3). Most common replacement: Corki (2 of 3).',
+      'With Azir banned: 0% wins (0 of 1, likely range 0-79%) vs 67% with it open (2 of 3, likely range 21-94%). ' +
+        'The ranges overlap, so the gap may be chance. Most common mid replacement: Corki (2 of 3 games without Azir).',
     );
   });
 
   it('does not state a trend on a small sample', () => {
     const azir = banImpact(data, A.id).find((x) => x.champion === 'Azir')!;
     expect(describeBanImpact(azir)).toBe(
-      'Without Azir: 1 win in 3 games, against 2 wins in 3 with it open. Too few games to call it a trend.',
+      'With Azir banned: 0 wins in 1 game, against 2 wins in 3 with it open. Too few games to call it a trend.',
     );
+  });
+
+  it('says so when the champion was never banned against the team', () => {
+    const d = [series('S1', [game(1, { won: true, picks: ['Azir'] }), game(2, { won: false, picks: ['Corki'] })])];
+    const azir = banImpact(d, A.id).find((x) => x.champion === 'Azir')!;
+    expect(describeBanImpact(azir)).toBe('Azir was never banned against this team, so there is no ban effect to show.');
+  });
+});
+
+describe('describeLockImpact', () => {
+  it('compares locked games with open games from game 2 on and gives counts on a small sample', () => {
+    const azir = banImpact(data, A.id).find((x) => x.champion === 'Azir')!;
+    expect(describeLockImpact(azir)).toBe(
+      'With Azir locked by Fearless: 1 win in 2 games, against 1 win in 1 with it open from game 2 on. Too few games to call it a trend.',
+    );
+  });
+
+  it('gives rates and ranges when both samples are large enough', () => {
+    const azir = banImpact(data, A.id, { minSample: 1 }).find((x) => x.champion === 'Azir')!;
+    expect(describeLockImpact(azir)).toBe(
+      'With Azir locked by Fearless: 50% wins (1 of 2, likely range 9-91%) vs 100% with it open from game 2 on (1 of 1, likely range 21-100%). ' +
+        'The ranges overlap, so the gap may be chance.',
+    );
+  });
+
+  it('returns nothing when the champion was never locked', () => {
+    const d = [series('S1', [game(1, { won: true, picks: ['Azir'] })])];
+    expect(describeLockImpact(banImpact(d, A.id)[0]!)).toBeNull();
   });
 });
