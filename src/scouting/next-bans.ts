@@ -32,7 +32,7 @@ export interface BanCandidate {
   weightedWinRate: number | null;
   weightedWinRange: Interval | null;
   /** Unweighted counts over the past games that match what is known about the next game; null when nothing is known. */
-  fit: { gameNumber: number | null; side: Side | null; openGames: number; pickedGames: number } | null;
+  fit: { gameNumber: number | null; side: Side | null; openGames: number; pickedGames: number; games: 'exact' | 'early' | 'late' } | null;
   /** The team's record in the games where it picked the champion. */
   picked: WinRecord;
   /**
@@ -74,10 +74,19 @@ export interface NextBanOptions {
   /** What is known about the game about to be drafted: its number in the series and the scouted team's side. */
   next?: { gameNumber?: number; side?: Side };
   /**
+   * How to decide whether a past game matches the next game's number.
+   * - `'exact'` (default): the game number must be identical.
+   * - `'phase'`: games 1-2 are the early phase, games 3-5 are the late phase; a past game in the
+   *   same phase gets full weight.
+   */
+  gameMatch?: 'exact' | 'phase';
+  /**
    * Weight (0 to 1) of a past game with a different game number, and of one played on the other
    * side. Defaults 0.5 each; they multiply. These are chosen values, not fitted to data: 1 ignores
-   * the difference, 0 uses matching games only. The game number must match exactly: for game 4,
-   * a past game 3 weighs the same as a past game 1. Both are unused when `next` is not given.
+   * the difference, 0 uses matching games only. With `gameMatch: 'exact'` (the default) the game
+   * number must match exactly: for game 4, a past game 3 weighs the same as a past game 1.
+   * With `gameMatch: 'phase'`, games 1-2 are early and 3-5 are late; a past game in the same
+   * phase gets full weight. Both are unused when `next` is not given.
    */
   otherGameWeight?: number;
   otherSideWeight?: number;
@@ -113,7 +122,16 @@ export const nextBanCandidates = (records: readonly SeriesRecord[], teamId: stri
   }
   const otherGame = unitWeight('otherGameWeight', options.otherGameWeight ?? 0.5);
   const otherSide = unitWeight('otherSideWeight', options.otherSideWeight ?? 0.5);
-  const sameGame = (g: TeamGame) => next.gameNumber === undefined || g.game.gameNumber === next.gameNumber;
+  const matchMode: 'exact' | 'phase' = options.gameMatch ?? 'exact';
+  if (options.gameMatch !== undefined && options.gameMatch !== 'exact' && options.gameMatch !== 'phase') {
+    throw new Error(`gameMatch must be "exact" or "phase"`);
+  }
+  const isEarlyGame = (gn: number) => gn <= 2;
+  const sameGame = (g: TeamGame) => {
+    if (next.gameNumber === undefined) return true;
+    if (matchMode === 'phase') return isEarlyGame(g.game.gameNumber) === isEarlyGame(next.gameNumber);
+    return g.game.gameNumber === next.gameNumber;
+  };
   const sameSide = (g: TeamGame) => next.side === undefined || g.side === next.side;
   const weight = (g: TeamGame) => (sameGame(g) ? 1 : otherGame) * (sameSide(g) ? 1 : otherSide);
   const known = next.gameNumber !== undefined || next.side !== undefined;
@@ -153,6 +171,7 @@ export const nextBanCandidates = (records: readonly SeriesRecord[], teamId: stri
               side: next.side ?? null,
               openGames: like.length,
               pickedGames: like.filter((g) => g.picks.includes(champion)).length,
+              games: matchMode === 'phase' && next.gameNumber !== undefined ? (isEarlyGame(next.gameNumber) ? 'early' : 'late') : 'exact',
             }
           : null,
         picked,
@@ -206,9 +225,18 @@ export const describeBanCandidate = (c: BanCandidate): string => {
       `that can play ${c.roleOpen.role} ${c.roleOpen.open.length === 1 ? 'is' : 'are'} still open.`
     : '';
   const head = `${c.champion}: picked in ${c.picked.games} of ${plural(c.openGames, 'game')} where it was still there on their turn`;
-  const where = [c.fit?.gameNumber == null ? '' : `in game ${c.fit.gameNumber}`, c.fit?.side == null ? '' : `on ${c.fit.side} side`]
-    .filter(Boolean)
-    .join(' ');
+  const gameLabel =
+    c.fit == null
+      ? ''
+      : c.fit.games === 'exact' && c.fit.gameNumber != null
+        ? `in game ${c.fit.gameNumber}`
+        : c.fit.games === 'early'
+          ? 'in games 1-2'
+          : c.fit.games === 'late'
+            ? 'in games 3-5'
+            : '';
+  const sideLabel = c.fit?.side == null ? '' : `on ${c.fit.side} side`;
+  const where = [gameLabel, sideLabel].filter(Boolean).join(' ');
   const fit = !c.fit || !where
     ? ''
     : c.fit.openGames === 0

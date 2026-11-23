@@ -117,7 +117,7 @@ describe('weighting toward the next game', () => {
     ];
     const azir = azirOf(mixed, { next: { gameNumber: 2, side: 'blue' } });
     expect(azir.weightedPickRate).toBeCloseTo(4 / 5);
-    expect(azir.fit).toEqual({ gameNumber: 2, side: 'blue', openGames: 4, pickedGames: 4 });
+    expect(azir.fit).toEqual({ gameNumber: 2, side: 'blue', openGames: 4, pickedGames: 4, games: 'exact' });
   });
 
   it('weights the win rate the same way and counts a half-weight game as half a game', () => {
