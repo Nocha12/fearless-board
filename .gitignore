@@ -14,3 +14,7 @@ stl-hackathon-2026-grid-starter/
 *.duckdb
 # Extracts built from the licensed data
 data/derived/
+
+# Private working notes (not part of the submission)
+PROGRESS.md
+src/organizer-intent.md
