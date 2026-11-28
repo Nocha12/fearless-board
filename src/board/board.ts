@@ -89,7 +89,18 @@ export const pick = (board: Board, champion: string | null): PickResult => {
 };
 
 export const undo = (board: Board): Board =>
-  board.draft.actions.length === 0 ? board : { ...board, draft: { ...board.draft, actions: board.draft.actions.slice(0, -1) } };
+  board.series.winner || board.draft.actions.length === 0
+    ? board
+    : { ...board, draft: { ...board.draft, actions: board.draft.actions.slice(0, -1) } };
+
+/** Takes back the last recorded game (a wrong winner, say): its draft reopens at the "record the winner" step. */
+export const undoGame = (board: Board): Board => {
+  const last = board.series.games.at(-1);
+  if (!last) return board;
+  const { winner: _decided, ...rest } = board.series;
+  const series: Series = { ...rest, games: board.series.games.slice(0, -1) };
+  return { ...board, series, blueTeamId: last.blueTeam, draft: last.draft };
+};
 
 /** Records the finished game and opens the next one (unless the series is decided). */
 export const finishGame = (board: Board, result: { winnerId: string; nextBlueTeamId: string }): Board => {

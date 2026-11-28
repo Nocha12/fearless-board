@@ -38,6 +38,12 @@ export const parseRecordsFile = (text: string): ParseResult => {
     if (!s || !Array.isArray(s.teams) || !Array.isArray(s.games)) {
       return { ok: false, error: `Series ${i + 1} is missing teams or games.` };
     }
+    for (const [j, g] of (s.games as unknown[]).entries()) {
+      const game = g as { blue?: { id?: unknown }; red?: { id?: unknown }; actions?: unknown } | null;
+      if (!game || typeof game.blue?.id !== 'string' || typeof game.red?.id !== 'string' || !Array.isArray(game.actions)) {
+        return { ok: false, error: `Series ${i + 1}, game ${j + 1} is missing a side or its draft actions.` };
+      }
+    }
   }
   return { ok: true, records: data as SeriesRecord[] };
 };

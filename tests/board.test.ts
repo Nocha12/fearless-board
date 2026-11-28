@@ -8,6 +8,7 @@ import {
   rolePools,
   stepLabel,
   undo,
+  undoGame,
   type Board,
 } from '../src/board/board';
 import { A, B, game, series } from './helpers/records';
@@ -83,6 +84,33 @@ describe('board', () => {
     expect(board.series.winner).toBe(A.id);
     expect(stepLabel(board)).toBe('Series over · Alpha won 2-0');
     expect(availability(board, 'Hwei')).toEqual({ ok: false, reason: 'series-over' });
+  });
+
+  it('takes back a recorded game, reopening it at the winner step, even after the series ended', () => {
+    let board = draftAll(createBoard(setup, { blueTeamId: A.id }), GAME_ONE);
+    const done = board;
+    board = finishGame(board, { winnerId: B.id, nextBlueTeamId: A.id });
+    const back = undoGame(board);
+    expect(back.series.games).toHaveLength(0);
+    expect(back.blueTeamId).toBe(A.id);
+    expect(back.draft).toEqual(done.draft);
+    expect(stepLabel(back)).toBe('Game 1 · draft complete, record the winner');
+    const game2 = [...GAME_TWO_BANS, 'Aatrox', 'Camille', 'Jax', 'Syndra', 'Zeri', 'Braum', 'Draven', 'Bard', 'Leona', 'Thresh', 'Sylas', 'Ezreal', 'Kennen', 'Rumble'];
+    let over = finishGame(done, { winnerId: A.id, nextBlueTeamId: B.id });
+    over = finishGame(draftAll(over, game2), { winnerId: A.id, nextBlueTeamId: A.id });
+    const reopened = undoGame(over);
+    expect(reopened.series.winner).toBeUndefined();
+    expect(reopened.series.games).toHaveLength(1);
+    expect(reopened.blueTeamId).toBe(B.id);
+    expect(stepLabel(reopened)).toBe('Game 2 · draft complete, record the winner');
+    const fresh = createBoard(setup, { blueTeamId: A.id });
+    expect(undoGame(fresh)).toBe(fresh);
+  });
+
+  it('does not undo draft steps once the series is over', () => {
+    let board = draftAll(createBoard({ ...setup, bestOf: 1 }, { blueTeamId: A.id }), GAME_ONE);
+    board = finishGame(board, { winnerId: A.id, nextBlueTeamId: A.id });
+    expect(undo(board)).toBe(board);
   });
 
   it('shows how each position pool of a team shrinks as champions get locked', () => {

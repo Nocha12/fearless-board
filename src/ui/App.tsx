@@ -9,6 +9,7 @@ import {
   rolePools,
   stepLabel,
   undo,
+  undoGame,
   type Board,
   type BoardSetup,
 } from '../board/board';
@@ -68,6 +69,8 @@ export function App({ demoRecords }: { demoRecords: SeriesRecord[] }) {
   const [form, setForm] = useState<SetupForm>(() => defaultForm(teams));
   const [board, setBoard] = useState<Board | null>(() => boardFrom(form, teams));
   const [notice, setNotice] = useState<string | null>(null);
+  // Bumped on every start and file load so the series view always restarts from the new board.
+  const [seriesId, setSeriesId] = useState(0);
 
   const loadFile = async (file: File) => {
     const parsed = parseRecordsFile(await file.text());
@@ -84,14 +87,19 @@ export function App({ demoRecords }: { demoRecords: SeriesRecord[] }) {
     const nextForm = defaultForm(nextTeams);
     setSource(next);
     setForm(nextForm);
-    setBoard(boardFrom(nextForm, nextTeams));
-    setNotice(null);
+    const nextBoard = boardFrom(nextForm, nextTeams);
+    setBoard(nextBoard);
+    setSeriesId((n) => n + 1);
+    setNotice(nextBoard ? null : 'This file has fewer than two teams with valid games.');
   };
 
   const startSeries = () => {
     const b = boardFrom(form, teams);
-    if (!b) setNotice('Pick two different teams.');
-    else {
+    setSeriesId((n) => n + 1);
+    if (!b) {
+      setBoard(null);
+      setNotice('Pick two different teams.');
+    } else {
       setBoard(b);
       setNotice(null);
     }
@@ -115,6 +123,7 @@ export function App({ demoRecords }: { demoRecords: SeriesRecord[] }) {
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 if (f) void loadFile(f);
+                e.target.value = '';
               }}
             />
           </label>
@@ -126,7 +135,7 @@ export function App({ demoRecords }: { demoRecords: SeriesRecord[] }) {
 
       {board && (
         <SeriesView
-          key={`${board.setup.teamA.id}-${board.setup.teamB.id}-${board.setup.mode}-${board.setup.bestOf}-${source.label}`}
+          key={seriesId}
           initial={board}
           records={source.records}
           champions={champions}
@@ -245,6 +254,11 @@ function SeriesView({ initial, records, champions }: { initial: Board; records: 
     }
   };
 
+  const change = (next: Board) => {
+    setBoard(next);
+    setError(null);
+  };
+
   const apply = (champion: string | null) => {
     const r = pick(board, champion);
     if (r.ok) {
@@ -273,10 +287,15 @@ function SeriesView({ initial, records, champions }: { initial: Board; records: 
           </p>
         )}
         {!board.series.winner && !isComplete(board.draft) && (
-          <Picker board={board} champions={champions} onPick={apply} onUndo={() => setBoard(undo(board))} />
+          <Picker board={board} champions={champions} onPick={apply} onUndo={() => change(undo(board))} />
         )}
         {!board.series.winner && isComplete(board.draft) && (
-          <RecordGame board={board} onRecord={(winnerId, nextBlueTeamId) => setBoard(finishGame(board, { winnerId, nextBlueTeamId }))} onUndo={() => setBoard(undo(board))} />
+          <RecordGame board={board} onRecord={(winnerId, nextBlueTeamId) => change(finishGame(board, { winnerId, nextBlueTeamId }))} onUndo={() => change(undo(board))} />
+        )}
+        {board.series.games.length > 0 && (board.series.winner || board.draft.actions.length === 0) && (
+          <button type="button" className="undo-game" onClick={() => change(undoGame(board))}>
+            Undo recorded game
+          </button>
         )}
         <SeriesHistory board={board} />
       </section>
@@ -379,7 +398,7 @@ const reasonText = (board: Board, c: string): string | null => {
   if (a.ok) return null;
   if (a.reason === 'fearless-locked') return `locked · G${a.game}`;
   if (a.reason === 'already-used-this-game') return 'in this game';
-  return a.reason;
+  return a.reason === 'series-over' ? 'series over' : 'draft complete';
 };
 
 function Picker({
@@ -536,10 +555,17 @@ function BanList({ view, team }: { view: ReturnType<typeof nextBanView>; team: s
               <span className="role">{c.role ?? 'position unknown'}</span>
               <span className="sample">{c.enoughSample ? `${c.openGames} games` : 'few games'}</span>
             </div>
-            <div className="bars" aria-hidden="true">
-              <Bar label="pick rate" value={c.weightedPickRate} />
-              <RangeBar low={c.weightedWinRange?.low ?? 0} high={c.weightedWinRange?.high ?? 0} />
-            </div>
+            {/* Below the sample threshold the board gives counts only, so no percentage bars. */}
+            {c.enoughSample && (
+              <div className="bars" aria-hidden="true">
+                <Bar label="pick rate" value={c.weightedPickRate} />
+                {c.weightedWinRange ? (
+                  <RangeBar low={c.weightedWinRange.low} high={c.weightedWinRange.high} />
+                ) : (
+                  <span className="bar-label">no picked games</span>
+                )}
+              </div>
+            )}
             <p>{c.text}</p>
           </li>
         ))}

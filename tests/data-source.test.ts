@@ -25,6 +25,14 @@ describe('data source', () => {
     expect([...list].sort((a, b) => a.localeCompare(b))).toEqual(list);
   });
 
+  it('rejects a file whose games lack sides or draft actions', () => {
+    const g = game(1, { won: true });
+    const noRed = JSON.stringify([{ ...series('s', [g]), games: [{ ...g, red: undefined }] }]);
+    expect(parseRecordsFile(noRed)).toEqual({ ok: false, error: 'Series 1, game 1 is missing a side or its draft actions.' });
+    const noActions = JSON.stringify([{ ...series('s', [g]), games: [{ ...g, actions: 'x' }] }]);
+    expect(parseRecordsFile(noActions)).toEqual({ ok: false, error: 'Series 1, game 1 is missing a side or its draft actions.' });
+  });
+
   it('reads a local extract and rejects files that are not series records', () => {
     const good = JSON.stringify([series('s', [game(1, { won: true, picks: ['Azir'] })])]);
     expect(parseRecordsFile(good)).toMatchObject({ ok: true, records: [{ seriesId: 's' }] });

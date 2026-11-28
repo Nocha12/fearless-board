@@ -23,9 +23,9 @@ Other parts (the draft rules engine, the statistics and the first board UI) were
 | 2 | Fix those 4 findings | 1 min 10 s | All 4 fixed, tests updated | One more bug found on re-read (with only the side known, the sentence said "in games 3-5"). Fixed by hand, test first. The only line in this feature not written by Junie |
 | 3 | Opponent scouting report view model for the board (`src/board/report.ts`): top picks, bans against, blue-side first picks, late-series shifts, ban effects, every line with its sample | 4 min 38 s | 7 tests with literal expected sentences, then the module. Also noticed the TypeScript config did not enable JSX for the new UI and fixed it | 2 findings: "won 6." read as six games in total; ban effects listed champions that were never banned or locked, which is noise for a coach |
 | 4 | Fix those 2 findings | 1 min 47 s | Tests changed first ("won 6 of them."), filter added before the top-3 cut, locked-only champions kept on purpose | Accepted. Junie also reported that the Vite config rejected the `test` key during type checking; fixed by importing `defineConfig` from `vitest/config` |
-| 5 | "Copy prep sheet" button: a plain-text sheet for the next game built only from existing board functions | see commit log | Prep sheet module, tests, button | Reviewed before commit |
+| 5 | "Copy prep sheet" button: a plain-text sheet for the next game built only from existing board functions | 2 min 53 s | Prep sheet module, tests, button | No changes needed after reading the diff and running the full test suite |
 
-Every Junie change is a separate commit whose message says "written with Junie CLI" or "Junie CLI", so the history shows exactly what the agent wrote and what the human changed.
+Commits with Junie work say "written with Junie CLI" or "Junie CLI" in the message. Runs 1 and 2 share one commit (6c99c09) together with one fix made by hand, which the message notes. Runs 3-5 each have their own commit (d8df4e5, 41d83c9, 979e32a).
 
 ## What worked
 

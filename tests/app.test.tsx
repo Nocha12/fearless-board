@@ -142,6 +142,52 @@ describe('App', () => {
     expect(names).not.toContain(top);
   });
 
+  it('starts over on "Start new series" with the same settings and when only the blue side changes', () => {
+    render(<App demoRecords={records} />);
+    lockIn('Ashe');
+    expect(screen.getByTestId('slot-B-ban1').textContent).toContain('Ashe');
+    fireEvent.click(screen.getByRole('button', { name: 'Start new series' }));
+    expect(screen.getByTestId('slot-B-ban1').textContent).not.toContain('Ashe');
+    const blueBefore = screen.getByTestId('step').textContent;
+    const blueSelect = screen.getByLabelText('Game 1 blue side') as HTMLSelectElement;
+    const other = [...blueSelect.options].find((o) => o.value !== blueSelect.value)!;
+    fireEvent.change(blueSelect, { target: { value: other.value } });
+    fireEvent.click(screen.getByRole('button', { name: 'Start new series' }));
+    expect(screen.getByTestId('step').textContent).not.toBe(blueBefore);
+    expect(screen.getByTestId('step').textContent).toContain(other.textContent!);
+  });
+
+  it('takes back a game recorded with the wrong winner', () => {
+    render(<App demoRecords={records} />);
+    for (const c of GAME_ONE) lockIn(c);
+    const record = screen.getByText(/Draft complete/).closest('.record') as HTMLElement;
+    fireEvent.click(within(record).getAllByRole('button', { name: /won$/ })[0]!);
+    fireEvent.click(within(record).getByRole('button', { name: 'Record game' }));
+    expect(screen.getByLabelText('Series score').textContent).toMatch(/1 - 0/);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo recorded game' }));
+    expect(screen.getByLabelText('Series score').textContent).toMatch(/0 - 0/);
+    expect(screen.getByText(/Draft complete/)).toBeTruthy();
+  });
+
+  it('shows counts but no percentage bars for candidates with few games', () => {
+    render(<App demoRecords={records} />);
+    const items = [...document.querySelectorAll('.candidates li')];
+    for (const li of items) {
+      const thin = li.classList.contains('thin');
+      expect(li.querySelector('.bars') === null).toBe(thin);
+    }
+    expect(document.body.textContent).not.toMatch(/win range 0%-0%/);
+  });
+
+  it('shows an error instead of a blank page for a game without sides', async () => {
+    render(<App demoRecords={records} />);
+    const input = document.querySelector('input[type=file]') as HTMLInputElement;
+    const bad = [{ ...records[0]!, games: [{ ...records[0]!.games[0]!, blue: undefined }] }];
+    fireEvent.change(input, { target: { files: [new File([JSON.stringify(bad)], 'x.json')] } });
+    expect((await screen.findByRole('alert')).textContent).toMatch(/missing a side/);
+    expect(screen.getByLabelText('Draft')).toBeTruthy();
+  });
+
   it('rejects a file that is not a series extract', async () => {
     render(<App demoRecords={records} />);
     const input = document.querySelector('input[type=file]') as HTMLInputElement;
