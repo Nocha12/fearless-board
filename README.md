@@ -1,20 +1,47 @@
 # Fearless Board
 
-Draft preparation for League of Legends coaches: plan a Fearless Draft series on one board and see what the opponent tends to pick and ban, with the sample size next to every number.
+Plan a League of Legends **Fearless Draft** series on one board and see which bans are worth spending in the next game, with the number of games behind every figure.
 
-Built for the Cloud9 x JetBrains "Sky's The Limit" Hackathon 2026, Category 2 (LoL Macro Scouting & Draft Management). Work in progress.
+**Live demo:** https://nocha12.github.io/fearless-board/ (invented demo teams; see [Data](#data)) · **Video:** see the Devpost entry · **Methodology:** [docs/methodology.md](docs/methodology.md) · **AI workflow story:** [AI_SHOWCASE.md](AI_SHOWCASE.md)
 
-## What works today
+Built for the Cloud9 x JetBrains "Sky's The Limit" Hackathon 2026, Category 2 (LoL Macro Scouting & Draft Management), with WebStorm and the Junie coding agent.
 
-- Tournament draft sequence (bans 3-3, picks 1-2-2-1, bans 2-2, picks 1-2-1) with slot labels.
-- Game draft that rejects repeated champions, Fearless-locked champions and skipped picks.
-- Series tracking for hard Fearless (a picked champion is gone for both teams), soft Fearless and standard draft, including how each role pool shrinks by game 3 or 5.
-- Reader for GRID series-event feeds and a per-team draft profile: picks, bans made, bans received, split by game number and side, plus blue-side first pick.
-- Ban impact: for a team's most picked champions, the win rate when the opponent bans the champion against the win rate when it is open. Fearless locks are reported apart from bans and compared with open games from game 2 on, because a lock cannot happen in game 1. Every win rate carries a 95% range (Wilson interval), and an effect is called clear only when the two ranges do not overlap.
-- Same-position replacements: what the team picks instead, limited to champions that play the denied champion's position. Positions come from a hand-written table (`src/data/champion-roles.ts`), since the match data has no position on draft actions.
-- Next-game ban candidates: give the champions locked so far in a series (or the series itself) and get the champions still open to the opponent, ranked by how often the team takes each one when it is still there on its pick turn times the low end of its win-rate range. Past games from the same game number and the same side as the next game count in full, the others at half weight (adjustable). Each candidate shows how many of the champions the team has picked that can play that position are still open.
-- Late-series summary: short sentences on how picks and bans change from games 1-2 to games 3-5. With few games the sentence gives the counts and does not claim a trend.
-- Example data with made-up teams (`data/demo/demo-series.json`) so the board can be shown without the licensed match data.
+![Fearless Board, game 2 of a Bo5: champions picked in game 1 are locked, the ban list is recomputed for the next game](docs/board.png)
+
+## What a coach can do
+
+- **Run the series on one board.** Pick the two teams, Bo3 or Bo5, hard Fearless, soft Fearless or standard draft, and who is on blue. Fill the 20 draft slots in tournament order (type a name, Enter). Record the winner, choose next game's side, and the next game opens with every Fearless lock applied.
+- **See why a champion is refused.** Locked champions stay in the picker, greyed out with the game that locked them ("locked · G1"); champions already used in this game say so.
+- **Ban for the next game.** "Bans against" lists the opponent's champions still open to them, recomputed after every pick and ban. Each one shows how often they take it when it is there on their turn, their win range with it (95% Wilson), the games behind it, and how many champions they have left in that position. Thin samples are marked "few games".
+- **Watch pools shrink.** "Champions left by position" shows, for both teams, how many of the champions they have played in each position are still open (low counts are highlighted).
+- **Read the opponent's habits.** Most picked, banned against them, blue-side first pick, how picks and bans change from games 1-2 to games 3-5, and what happens to their win rate when a main champion is banned or Fearless-locked, with what they pick instead.
+- **Copy a prep sheet.** A plain-text summary for the next game, ready to paste into the team chat.
+- **Use real match data locally.** Build an extract from the official GRID data and open it in the board ("Open local extract"). The file is read in the browser and never uploaded.
+
+## Run it
+
+Requires Node.js 22 or newer.
+
+```bash
+npm install
+npm run dev        # board at http://localhost:5173 with the demo teams
+npm test           # all tests (engine, board state, report, UI)
+npm run typecheck
+npm run build      # static site in dist/
+```
+
+## JetBrains tools used
+
+- **WebStorm 2026.3**: project IDE (`.idea/`), used to read and review every change. Activated with the hackathon All Products Pack code.
+- **Junie CLI**: wrote the opponent report, its review fixes, the early/late game weighting and the prep sheet, test-first under the rules in [`.junie/guidelines.md`](.junie/guidelines.md). Details and timings in [AI_SHOWCASE.md](AI_SHOWCASE.md).
+
+## How it is built
+
+- `src/draft/`: tournament draft order, game draft validation, series with hard/soft Fearless locks.
+- `src/scouting/`: team draft profile, ban impact with Wilson ranges, next-game ban ranking, games 1-2 vs 3-5 shifts.
+- `src/board/`: board state for the UI (series on the board, lock reasons, ban view, position pools), opponent report, prep sheet, data loading.
+- `src/ui/`: React components that only render board state and dispatch actions.
+- `src/ingest/` and `scripts/ingest.ts`: GRID series-event feed reader that builds the local extract.
 
 ## Reading the numbers
 
@@ -28,14 +55,6 @@ Built for the Cloud9 x JetBrains "Sky's The Limit" Hackathon 2026, Category 2 (L
 - The ban-impact figures (win rate when banned against when open) keep the wider meaning of open: not banned by the opponent and not Fearless-locked.
 - Positions come from the hand-written table, not from where a team actually played the champion. Flex picks count in each position the table lists. A champion missing from the table is shown with position unknown and is never guessed; `npm run ingest` prints the names that are missing.
 
-## Run
-
-```bash
-npm install
-npm test
-npm run typecheck
-```
-
 ## Data
 
 The official GRID match data is licensed for hackathon use only and is not part of this repository. Clone it next to this project and build the local extract:
@@ -46,7 +65,7 @@ git clone --filter=blob:none --sparse https://github.com/cloud9esports/stl-hacka
 npm run ingest          # or STL_DATA_DIR=/path/to/clone npm run ingest
 ```
 
-The extract is written to `data/derived/`, which git ignores. `npm run check:data` fails if any licensed data is tracked.
+The extract is written to `data/derived/lol-drafts.json`, which git ignores. Start the board with `npm run dev`, click **Open local extract** and choose that file; teams are listed by number of games. `npm run check:data` fails if any licensed data is tracked, and the public demo never contains it.
 
 `data/demo/demo-series.json` is not match data. The four teams are invented and every draft and result is simulated by `src/demo/generate.ts` from hand-written preferences and a fixed seed. Rebuild it with `npm run demo:data`.
 
