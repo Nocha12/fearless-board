@@ -38,7 +38,7 @@ export const opponentReport = (
     team: profile.team,
     games: profile.games,
     picks: profile.picks.slice(0, 5).map((p) =>
-      line(p, `${p.champion}: picked in ${p.count} of ${p.of} games${rate(p, minSample)}, won ${p.wins}.${caveat(p, minSample)}`),
+      line(p, `${p.champion}: picked in ${p.count} of ${p.of} games${rate(p, minSample)}, won ${p.wins} of them.${caveat(p, minSample)}`),
     ),
     bansAgainst: profile.bansAgainst.slice(0, 5).map((b) =>
       line(b, `${b.champion}: banned against them in ${b.count} of ${b.of} games${rate(b, minSample)}.${caveat(b, minSample)}`),
@@ -47,10 +47,13 @@ export const opponentReport = (
       line(p, `Blue side first pick: ${p.champion} in ${p.count} of ${p.of} blue games${rate(p, minSample)}.${caveat(p, minSample)}`),
     ),
     lateShift: { enoughSample: shift.enoughSample, caveat: shift.caveat, lines: shift.shifts.map((s) => s.text) },
-    banEffects: banImpact(records, teamId, { opponentId: options.opponentId }).slice(0, 3).map((i) => ({
-      champion: i.champion,
-      text: describeBanImpact(i),
-      lockText: describeLockImpact(i),
-    })),
+    banEffects: banImpact(records, teamId, { opponentId: options.opponentId })
+      .filter((i) => i.banned.games > 0 || i.locked.games > 0)
+      .slice(0, 3)
+      .map((i) => ({
+        champion: i.champion,
+        text: describeBanImpact(i),
+        lockText: describeLockImpact(i),
+      })),
   };
 };
