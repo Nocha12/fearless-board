@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   availability,
   createBoard,
@@ -13,6 +13,7 @@ import {
   type BoardSetup,
 } from '../board/board';
 import { championList, parseRecordsFile, teamsByGames } from '../board/data-source';
+import { prepSheet } from '../board/prep-sheet';
 import { opponentReport } from '../board/report';
 import { mainRoleOf, ROLE_NAMES } from '../data/champion-roles';
 import { currentStep, isComplete, type GameDraft } from '../draft/game';
@@ -209,8 +210,40 @@ function SeriesView({ initial, records, champions }: { initial: Board; records: 
   const [board, setBoard] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [scoutedId, setScoutedId] = useState(initial.setup.teamB.id);
+  const [copied, setCopied] = useState(false);
+  const [copyFallback, setCopyFallback] = useState<string | null>(null);
+  const copyRequest = useRef(0);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { teamA, teamB } = board.setup;
   const scouted = scoutedId === teamA.id ? teamA : teamB;
+
+  useEffect(() => {
+    setCopyFallback(null);
+    return () => {
+      copyRequest.current += 1;
+    };
+  }, [records, board, scoutedId]);
+
+  useEffect(() => () => {
+    if (copyTimer.current !== null) clearTimeout(copyTimer.current);
+  }, []);
+
+  const copyPrepSheet = async () => {
+    const request = ++copyRequest.current;
+    const text = prepSheet(records, board, scoutedId);
+    if (copyTimer.current !== null) clearTimeout(copyTimer.current);
+    setCopied(false);
+    setCopyFallback(null);
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(text);
+      if (request !== copyRequest.current) return;
+      setCopied(true);
+      copyTimer.current = setTimeout(() => setCopied(false), 2000);
+    } catch {
+      if (request === copyRequest.current) setCopyFallback(text);
+    }
+  };
 
   const apply = (champion: string | null) => {
     const r = pick(board, champion);
@@ -255,7 +288,16 @@ function SeriesView({ initial, records, champions }: { initial: Board; records: 
             <option value={teamB.id}>{teamB.name}</option>
             <option value={teamA.id}>{teamA.name} (what they will ban against us)</option>
           </select>
+          <button type="button" aria-live="polite" onClick={() => void copyPrepSheet()}>
+            {copied ? 'Copied' : 'Copy prep sheet'}
+          </button>
         </div>
+        {copyFallback !== null && (
+          <div>
+            <p role="alert">Could not copy. Select the text below and copy it.</p>
+            <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{copyFallback}</pre>
+          </div>
+        )}
         {view ? <BanList view={view} team={scouted.name} /> : <p>The series is over.</p>}
         <Pools records={records} board={board} />
       </section>

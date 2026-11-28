@@ -1,11 +1,17 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import demoSeries from '../data/demo/demo-series.json';
+import * as prepSheetModule from '../src/board/prep-sheet';
 import type { SeriesRecord } from '../src/ingest/parse-feed';
 import { App } from '../src/ui/App';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 const records = demoSeries as SeriesRecord[];
 const search = () => screen.getByLabelText('Search champion') as HTMLInputElement;
@@ -23,6 +29,62 @@ const GAME_ONE = [
 ];
 
 describe('App', () => {
+  it('offers to copy a prep sheet in the ban planner', () => {
+    render(<App demoRecords={records} />);
+    expect(within(screen.getByLabelText('Ban planner')).getByRole('button', { name: 'Copy prep sheet' })).toBeTruthy();
+  });
+
+  it('copies the current board and scouted team and shows success for two seconds', async () => {
+    vi.useFakeTimers();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    const sheet = vi.spyOn(prepSheetModule, 'prepSheet');
+    render(<App demoRecords={records} />);
+    const scouted = screen.getByLabelText('Scouted team') as HTMLSelectElement;
+    fireEvent.change(scouted, { target: { value: scouted.options[1]!.value } });
+    lockIn('Ashe');
+
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Copy prep sheet' })));
+    expect(sheet).toHaveBeenCalledWith(records, expect.objectContaining({
+      draft: expect.objectContaining({ actions: expect.arrayContaining([expect.objectContaining({ champion: 'Ashe' })]) }),
+    }), scouted.value);
+    expect(writeText).toHaveBeenCalledWith(sheet.mock.results[0]!.value);
+    expect(screen.getByRole('button', { name: 'Copied' })).toBeTruthy();
+    fireEvent.change(scouted, { target: { value: scouted.options[0]!.value } });
+    act(() => vi.advanceTimersByTime(1999));
+    expect(screen.getByRole('button', { name: 'Copied' })).toBeTruthy();
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.getByRole('button', { name: 'Copy prep sheet' })).toBeTruthy();
+  });
+
+  it.each(['unavailable', 'rejected'])('shows the sheet for manual copying when clipboard is %s', async (reason) => {
+    const writeText = vi.fn().mockRejectedValue(new Error('Permission denied'));
+    vi.stubGlobal('navigator', reason === 'unavailable' ? {} : { clipboard: { writeText } });
+    const sheet = vi.spyOn(prepSheetModule, 'prepSheet');
+    const { container } = render(<App demoRecords={records} />);
+
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Copy prep sheet' })));
+    expect(screen.getByRole('alert').textContent).toBe('Could not copy. Select the text below and copy it.');
+    expect(container.querySelector('pre')?.textContent).toBe(sheet.mock.results[0]!.value);
+    expect(screen.getByRole('button', { name: 'Copy prep sheet' })).toBeTruthy();
+
+    const scouted = screen.getByLabelText('Scouted team') as HTMLSelectElement;
+    fireEvent.change(scouted, { target: { value: scouted.options[1]!.value } });
+    expect(container.querySelector('pre')).toBeNull();
+  });
+
+  it('ignores a copy result from before the scouted team changed', async () => {
+    let finishCopy!: () => void;
+    const writeText = vi.fn(() => new Promise<void>((resolve) => { finishCopy = resolve; }));
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    render(<App demoRecords={records} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Copy prep sheet' }));
+    const scouted = screen.getByLabelText('Scouted team') as HTMLSelectElement;
+    fireEvent.change(scouted, { target: { value: scouted.options[1]!.value } });
+    await act(async () => finishCopy());
+    expect(screen.getByRole('button', { name: 'Copy prep sheet' })).toBeTruthy();
+  });
+
   it('says the demo data is invented and starts a Bo5 between the two teams with the most games', () => {
     render(<App demoRecords={records} />);
     expect(screen.getByText(/four invented teams/)).toBeTruthy();

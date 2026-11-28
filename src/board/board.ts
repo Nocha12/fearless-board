@@ -139,6 +139,8 @@ export interface NextBanView {
   gameNumber: number;
   /** The scouted team's side in the game on the board. */
   side: Side;
+  /** Champions locked for the scouted team by earlier games. */
+  locked: string[];
   candidates: (BanCandidate & { text: string })[];
 }
 
@@ -155,11 +157,12 @@ export const nextBanView = (
   const side: Side = board.blueTeamId === scoutedTeamId ? 'blue' : 'red';
   const n = gameNumber(board);
   const gone = board.draft.actions.flatMap((a) => (a.champion ? [a.champion] : []));
+  const locked = lockedChampions(board.series, scoutedTeamId);
   const candidates = nextBanCandidates(records, scoutedTeamId, {
     top: 8,
     ...rest,
     next: { gameNumber: Math.min(n, 5), side },
-    locked: [...lockedChampions(board.series, scoutedTeamId), ...gone],
+    locked: [...locked, ...gone],
   });
-  return { gameNumber: n, side, candidates: candidates.map((c) => ({ ...c, text: describeBanCandidate(c) })) };
+  return { gameNumber: n, side, locked, candidates: candidates.map((c) => ({ ...c, text: describeBanCandidate(c) })) };
 };
