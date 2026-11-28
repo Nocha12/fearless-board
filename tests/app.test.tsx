@@ -92,6 +92,15 @@ describe('App', () => {
     expect(screen.getByLabelText('Series score').textContent).toMatch(/0 - 0 .* Bo5/);
   });
 
+  it('locks in the exact name on Enter even when another champion contains it', () => {
+    render(<App demoRecords={records} />);
+    lockIn('Vi');
+    expect(screen.getByTestId('slot-B-ban1').textContent).toContain('Vi');
+    expect(screen.getByTestId('slot-B-ban1').textContent).not.toContain('Anivia');
+    lockIn('lee');
+    expect(screen.getByTestId('slot-R-ban1').textContent).toContain('Lee Sin');
+  });
+
   it('runs a game through the board and locks its picks in game 2', () => {
     render(<App demoRecords={records} />);
     for (const c of GAME_ONE) lockIn(c);

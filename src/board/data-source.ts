@@ -41,3 +41,20 @@ export const parseRecordsFile = (text: string): ParseResult => {
   }
   return { ok: true, records: data as SeriesRecord[] };
 };
+
+/**
+ * The champion Enter should lock in for a typed query: an exact name first, then a name that starts
+ * with the query, then one with a word starting with it, then any name containing it. Only open ones.
+ */
+export const bestMatch = (champions: readonly string[], query: string, isOpen: (c: string) => boolean): string | undefined => {
+  const q = query.trim().toLowerCase();
+  if (!q) return undefined;
+  const open = champions.filter(isOpen);
+  const lower = (c: string) => c.toLowerCase();
+  return (
+    open.find((c) => lower(c) === q) ??
+    open.find((c) => lower(c).startsWith(q)) ??
+    open.find((c) => lower(c).split(/[\s'.]+/).some((w) => w.startsWith(q))) ??
+    open.find((c) => lower(c).includes(q))
+  );
+};

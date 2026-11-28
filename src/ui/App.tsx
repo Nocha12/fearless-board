@@ -12,7 +12,7 @@ import {
   type Board,
   type BoardSetup,
 } from '../board/board';
-import { championList, parseRecordsFile, teamsByGames } from '../board/data-source';
+import { bestMatch, championList, parseRecordsFile, teamsByGames } from '../board/data-source';
 import { prepSheet } from '../board/prep-sheet';
 import { opponentReport } from '../board/report';
 import { mainRoleOf, ROLE_NAMES } from '../data/champion-roles';
@@ -397,7 +397,7 @@ function Picker({
   const step = currentStep(board.draft);
   const q = query.trim().toLowerCase();
   const shown = champions.filter((c) => !q || c.toLowerCase().includes(q));
-  const firstOpen = shown.find((c) => availability(board, c).ok);
+  const firstOpen = bestMatch(champions, query, (c) => availability(board, c).ok);
   const choose = (c: string | null) => {
     onPick(c);
     setQuery('');

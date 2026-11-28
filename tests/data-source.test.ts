@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { championList, parseRecordsFile, teamsByGames } from '../src/board/data-source';
+import { bestMatch, championList, parseRecordsFile, teamsByGames } from '../src/board/data-source';
 import { A, B, game, series } from './helpers/records';
 
 const C = { id: '3', name: 'Gamma' };
@@ -31,5 +31,17 @@ describe('data source', () => {
     expect(parseRecordsFile('{"a":1}')).toEqual({ ok: false, error: 'Expected a list of series (lol-drafts.json from npm run ingest).' });
     expect(parseRecordsFile('[{"seriesId":"x"}]')).toEqual({ ok: false, error: 'Series 1 is missing teams or games.' });
     expect(parseRecordsFile('not json')).toEqual({ ok: false, error: 'The file is not JSON.' });
+  });
+
+  it('picks the champion Enter should lock in: exact, then prefix, then word start, then anywhere, open ones only', () => {
+    const names = ['Anivia', 'Lee Sin', 'Sion', 'Vi', 'Viego', "Kai'Sa", 'Kassadin'];
+    const all = () => true;
+    expect(bestMatch(names, 'vi', all)).toBe('Vi');
+    expect(bestMatch(names, 'vie', all)).toBe('Viego');
+    expect(bestMatch(names, 'sin', all)).toBe('Lee Sin');
+    expect(bestMatch(names, 'sa', all)).toBe("Kai'Sa");
+    expect(bestMatch(names, 'ivi', all)).toBe('Anivia');
+    expect(bestMatch(names, 'vi', (c) => c !== 'Vi')).toBe('Viego');
+    expect(bestMatch(names, '  ', all)).toBeUndefined();
   });
 });
