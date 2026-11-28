@@ -10,7 +10,10 @@
     "typecheck": "tsc --noEmit",
     "ingest": "tsx scripts/ingest.ts",
     "demo:data": "tsx scripts/make-demo-data.ts",
-    "check:data": "sh scripts/check-no-data.sh"
+    "check:data": "sh scripts/check-no-data.sh",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
   },
   "devDependencies": {
     "@testing-library/react": "^16.3.3",

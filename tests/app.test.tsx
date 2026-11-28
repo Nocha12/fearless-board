@@ -1,0 +1,82 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import demoSeries from '../data/demo/demo-series.json';
+import type { SeriesRecord } from '../src/ingest/parse-feed';
+import { App } from '../src/ui/App';
+
+afterEach(cleanup);
+
+const records = demoSeries as SeriesRecord[];
+const search = () => screen.getByLabelText('Search champion') as HTMLInputElement;
+const lockIn = (name: string) => {
+  fireEvent.change(search(), { target: { value: name } });
+  fireEvent.keyDown(search(), { key: 'Enter' });
+};
+
+// 20 champions in tournament order; picks are positions 7-12 and 17-20.
+const GAME_ONE = [
+  'Ashe', 'Vi', 'Azir', 'Yone', 'Rell', 'Lulu',
+  'Ahri', 'Gnar', 'Sejuani', 'Jinx', 'Nami', 'Corki',
+  'Kalista', 'Maokai', 'Poppy', 'Ornn',
+  'Rakan', 'Xayah', 'Varus', 'Viego',
+];
+
+describe('App', () => {
+  it('says the demo data is invented and starts a Bo5 between the two teams with the most games', () => {
+    render(<App demoRecords={records} />);
+    expect(screen.getByText(/four invented teams/)).toBeTruthy();
+    expect(screen.getByTestId('step').textContent).toMatch(/^Game 1 · .+ \(blue\) ban 1$/);
+    expect(screen.getByLabelText('Series score').textContent).toMatch(/0 - 0 .* Bo5/);
+  });
+
+  it('runs a game through the board and locks its picks in game 2', () => {
+    render(<App demoRecords={records} />);
+    for (const c of GAME_ONE) lockIn(c);
+    expect(screen.getByTestId('slot-B1').textContent).toContain('Ahri');
+    expect(screen.getByText(/Draft complete/)).toBeTruthy();
+    const record = screen.getByText(/Draft complete/).closest('.record') as HTMLElement;
+    fireEvent.click(within(record).getAllByRole('button', { name: /won$/ })[0]!);
+    fireEvent.click(within(record).getByRole('button', { name: 'Record game' }));
+
+    expect(screen.getByTestId('step').textContent).toMatch(/^Game 2 · /);
+    expect(screen.getByLabelText('Series score').textContent).toMatch(/1 - 0/);
+    // Ahri was picked in game 1: the picker shows it as locked and will not take it.
+    fireEvent.change(search(), { target: { value: 'Ahri' } });
+    const ahri = within(screen.getByLabelText('Champions')).getByRole('button', { name: /Ahri/ }) as HTMLButtonElement;
+    expect(ahri.disabled).toBe(true);
+    expect(ahri.textContent).toContain('locked · G1');
+    // Ashe was only banned, so it is free again.
+    fireEvent.change(search(), { target: { value: 'Ashe' } });
+    const ashe = within(screen.getByLabelText('Champions')).getByRole('button', { name: /Ashe/ }) as HTMLButtonElement;
+    expect(ashe.disabled).toBe(false);
+  });
+
+  it('lists ban candidates against the opponent with the games behind each one', () => {
+    render(<App demoRecords={records} />);
+    const planner = screen.getByLabelText('Ban planner');
+    const items = within(planner).getAllByRole('listitem');
+    expect(items.length).toBeGreaterThan(0);
+    expect(items[0]!.textContent).toMatch(/picked in \d+ of \d+ games? where it was still there on their turn/);
+  });
+
+  it('drops a candidate from the list once it is banned in the current draft', () => {
+    render(<App demoRecords={records} />);
+    const planner = screen.getByLabelText('Ban planner');
+    const top = within(planner).getAllByRole('listitem')[0]!.querySelector('b')!.textContent!;
+    lockIn(top);
+    const names = within(planner)
+      .getAllByRole('listitem')
+      .map((li) => li.querySelector('b')?.textContent);
+    expect(names).not.toContain(top);
+  });
+
+  it('rejects a file that is not a series extract', async () => {
+    render(<App demoRecords={records} />);
+    const input = document.querySelector('input[type=file]') as HTMLInputElement;
+    const file = new File(['{"not":"a list"}'], 'x.json', { type: 'application/json' });
+    fireEvent.change(input, { target: { files: [file] } });
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toMatch(/Expected a list of series/);
+  });
+});
