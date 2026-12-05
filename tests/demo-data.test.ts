@@ -14,6 +14,97 @@ describe('generateDemoSeries', () => {
     expect(generateDemoSeries()).toEqual(data);
     expect(generateDemoSeries(7)).toEqual(generateDemoSeries(7));
     expect(generateDemoSeries(7)).not.toEqual(data);
+    expect(generateDemoSeries(7)[0]!.games[0]!.macro).not.toEqual(data[0]!.games[0]!.macro);
+  });
+
+  it('provides synthetic macro stats for every game', () => {
+    for (const game of games) {
+      expect(game).toHaveProperty('macro', expect.objectContaining({
+        durationSec: expect.any(Number),
+        blue: expect.objectContaining({ firstBlood: expect.any(Boolean), dragons: expect.any(Number) }),
+        red: expect.objectContaining({ firstBlood: expect.any(Boolean), dragons: expect.any(Number) }),
+      }));
+    }
+  });
+
+  it('does not award first objectives to both teams and gives first Void Grub to a team with grubs', () => {
+    for (const game of [0, 7, 2026, 99].flatMap((seed) => generateDemoSeries(seed).flatMap((s) => s.games))) {
+      const { blue, red } = game.macro;
+      for (const first of ['firstBlood', 'firstTower', 'firstVoidGrub'] as const) {
+        const blueFirst = blue[first];
+        const redFirst = red[first];
+        expect(typeof blueFirst).toBe('boolean');
+        expect(typeof redFirst).toBe('boolean');
+        expect(blueFirst && redFirst).toBe(false);
+        if (first === 'firstVoidGrub') {
+          if (blueFirst) expect(blue.voidGrubs).toBeGreaterThan(0);
+          if (redFirst) expect(red.voidGrubs).toBeGreaterThan(0);
+        }
+      }
+    }
+  });
+
+  it('keeps macro stats internally consistent and within game limits', () => {
+    for (const game of [0, 7, 2026, 99].flatMap((seed) => generateDemoSeries(seed).flatMap((s) => s.games))) {
+      const { durationSec, blue, red } = game.macro;
+      expect(Number.isInteger(durationSec)).toBe(true);
+      expect(durationSec).toBeGreaterThanOrEqual(1500);
+      expect(durationSec).toBeLessThanOrEqual(2400);
+      for (const first of ['firstBlood', 'firstTower', 'firstVoidGrub'] as const) {
+        expect(typeof blue[first]).toBe('boolean');
+        expect(typeof red[first]).toBe('boolean');
+        expect(blue[first]).not.toBe(red[first]);
+      }
+      for (const team of [blue, red]) {
+        for (const stat of ['dragons', 'voidGrubs', 'heralds', 'barons', 'towers'] as const) {
+          expect(Number.isInteger(team[stat])).toBe(true);
+          expect(team[stat]).toBeGreaterThanOrEqual(0);
+        }
+        expect(team.dragons).toBeLessThanOrEqual(4);
+        expect(team.towers).toBeLessThanOrEqual(11);
+        if (team.firstTower) expect(team.towers).toBeGreaterThan(0);
+        if (team.firstVoidGrub) expect(team.voidGrubs).toBeGreaterThan(0);
+      }
+      expect(blue.dragons + red.dragons).toBeLessThanOrEqual(durationSec < 1860 ? 4 : 5);
+      expect(blue.voidGrubs + red.voidGrubs).toBeGreaterThanOrEqual(1);
+      expect(blue.voidGrubs + red.voidGrubs).toBeLessThanOrEqual(6);
+      expect(blue.heralds + red.heralds).toBe(1);
+      expect(blue.barons + red.barons).toBeLessThanOrEqual(durationSec < 1620 ? 1 : 2);
+      expect((game.winnerId === game.blue.id ? blue : red).towers).toBeGreaterThanOrEqual(5);
+    }
+  });
+
+  it('gives each team its own macro style over many games on either side', () => {
+    const allGames = [0, 7, 2026, 99].flatMap((seed) => generateDemoSeries(seed).flatMap((s) => s.games));
+    const average = (id: string, stat: 'dragons' | 'voidGrubs' | 'towers'): number => {
+      const played = allGames.filter((g) => g.blue.id === id || g.red.id === id);
+      expect(played.some((g) => g.blue.id === id)).toBe(true);
+      expect(played.some((g) => g.red.id === id)).toBe(true);
+      return played.reduce((sum, g) => sum + (g.blue.id === id ? g.macro.blue : g.macro.red)[stat], 0) / played.length;
+    };
+    // The four invented styles should stand out by at least these per-game margins.
+    for (const [leader, stat, margin] of [
+      ['demo-1', 'dragons', 0.8],
+      ['demo-2', 'voidGrubs', 0.7],
+      ['demo-4', 'towers', 1],
+    ] as const) {
+      for (const other of DEMO_TEAMS.filter((team) => team.id !== leader)) {
+        expect(average(leader, stat)).toBeGreaterThan(average(other.id, stat) + margin);
+      }
+    }
+    const firstRate = (id: string, stat: 'firstBlood' | 'firstTower' | 'firstVoidGrub'): number => {
+      const played = allGames.filter((g) => g.blue.id === id || g.red.id === id);
+      return played.filter((g) => (g.blue.id === id ? g.macro.blue : g.macro.red)[stat]).length / played.length;
+    };
+    for (const [leader, stat] of [
+      ['demo-2', 'firstVoidGrub'],
+      ['demo-3', 'firstBlood'],
+      ['demo-4', 'firstTower'],
+    ] as const) {
+      for (const other of DEMO_TEAMS.filter((team) => team.id !== leader)) {
+        expect(firstRate(leader, stat)).toBeGreaterThan(firstRate(other.id, stat) + 0.1);
+      }
+    }
   });
 
   it('uses only the made-up teams and marks every series as demo', () => {

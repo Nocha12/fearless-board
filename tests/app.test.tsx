@@ -5,6 +5,7 @@ import demoSeries from '../data/demo/demo-series.json';
 import * as prepSheetModule from '../src/board/prep-sheet';
 import type { SeriesRecord } from '../src/ingest/parse-feed';
 import { App } from '../src/ui/App';
+import { A, B, game, series } from './helpers/records';
 
 afterEach(() => {
   cleanup();
@@ -29,6 +30,27 @@ const GAME_ONE = [
 ];
 
 describe('App', () => {
+  it('explains when the scouting report has no macro observations', () => {
+    render(<App demoRecords={[series('1', [game(1, { won: true })])]} />);
+    const report = screen.getByLabelText('Scouting report');
+    expect(within(report).getByRole('heading', { name: 'Macro & objectives' })).toBeTruthy();
+    expect(within(report).getByText('No macro objective data for this team.')).toBeTruthy();
+  });
+
+  it('updates macro observations when the scouted team changes', () => {
+    // Alpha takes first blood; Beta takes first tower and first void grub in one game.
+    const empty = { firstBlood: false, firstTower: false, firstVoidGrub: false, dragons: 0, voidGrubs: 0, heralds: 0, barons: 0, towers: 0 };
+    const history = [series('1', [{ ...game(1, { won: true }), macro: {
+      durationSec: 1200, blue: { ...empty, firstBlood: true }, red: { ...empty, firstTower: true, firstVoidGrub: true, voidGrubs: 1 },
+    } }])];
+    render(<App demoRecords={history} />);
+    const report = screen.getByLabelText('Scouting report');
+    fireEvent.change(screen.getByLabelText('Scouted team'), { target: { value: A.id } });
+    expect(within(report).getByText('First blood: 1 of 1; first tower: 0 of 1; first void grub: 0 of 1 (fewer than 5 games, no rate).')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Scouted team'), { target: { value: B.id } });
+    expect(within(report).getByText('First blood: 0 of 1; first tower: 1 of 1; first void grub: 1 of 1 (fewer than 5 games, no rate).')).toBeTruthy();
+  });
+
   it('offers to copy a prep sheet in the ban planner', () => {
     render(<App demoRecords={records} />);
     expect(within(screen.getByLabelText('Ban planner')).getByRole('button', { name: 'Copy prep sheet' })).toBeTruthy();

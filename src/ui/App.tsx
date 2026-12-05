@@ -327,6 +327,7 @@ function SeriesView({ initial, records, champions }: { initial: Board; records: 
         <ReportList title="Most picked" lines={report.picks.map((l) => l.text)} />
         <ReportList title="Banned against them" lines={report.bansAgainst.map((l) => l.text)} />
         <ReportList title="Blue side first pick" lines={report.firstPicks.map((l) => l.text)} />
+        <ReportList title="Macro & objectives" lines={report.macro.lines} empty="No macro objective data for this team." />
         <ReportList
           title="Games 1-2 vs games 3-5"
           lines={report.lateShift.lines}

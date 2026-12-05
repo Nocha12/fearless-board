@@ -2,7 +2,7 @@
 
 Plan a League of Legends **Fearless Draft** series on one board and see which bans are worth spending in the next game, with the number of games behind every figure.
 
-**Live demo:** https://nocha12.github.io/fearless-board/ (invented demo teams; see [Data](#data)) · **Video:** see the Devpost entry · **Methodology:** [docs/methodology.md](docs/methodology.md) · **AI workflow story:** [AI_SHOWCASE.md](AI_SHOWCASE.md)
+**Live demo:** https://nocha12.github.io/fearless-board/ (invented demo teams; see [Data](#data)) · **Video:** https://youtu.be/nnQGMK-dRTY · **Methodology:** [docs/methodology.md](docs/methodology.md) · **AI workflow story:** [AI_SHOWCASE.md](AI_SHOWCASE.md)
 
 Built for the Cloud9 x JetBrains "Sky's The Limit" Hackathon 2026, Category 2 (LoL Macro Scouting & Draft Management), with WebStorm and the Junie coding agent.
 
@@ -15,6 +15,7 @@ Built for the Cloud9 x JetBrains "Sky's The Limit" Hackathon 2026, Category 2 (L
 - **Ban for the next game.** "Bans against" lists the opponent's champions still open to them, recomputed after every pick and ban. Each one shows how often they take it when it is there on their turn, their win range with it (95% Wilson), the games behind it, and how many champions they have left in that position. Thin samples are marked "few games".
 - **Watch pools shrink.** "Champions left by position" shows, for both teams, how many of the champions they have played in each position are still open (low counts are highlighted).
 - **Read the opponent's habits.** Most picked, banned against them, blue-side first pick, how picks and bans change from games 1-2 to games 3-5, and what happens to their win rate when a main champion is banned or Fearless-locked, with what they pick instead.
+- **Scout macro & objectives.** First blood, first tower and first void grub rates with 95% Wilson ranges, objective averages (elemental dragons, void grubs, heralds, barons, pure towers), and short (<30 min) vs. long (30 min or longer) game win rates, each with sample sizes.
 - **Copy a prep sheet.** A plain-text summary for the next game, ready to paste into the team chat.
 - **Use real match data locally.** Build an extract from the official GRID data and open it in the board ("Open local extract"). The file is read in the browser and never uploaded.
 
@@ -33,12 +34,12 @@ npm run build      # static site in dist/
 ## JetBrains tools used
 
 - **WebStorm 2026.3**: project IDE (`.idea/`), used to read and review every change. Activated with the hackathon All Products Pack code.
-- **Junie CLI**: wrote the opponent report, its review fixes, the early/late game weighting and the prep sheet, test-first under the rules in [`.junie/guidelines.md`](.junie/guidelines.md). Details and timings in [AI_SHOWCASE.md](AI_SHOWCASE.md).
+- **Junie CLI**: built the coach-facing scouting and workflow features end-to-end—early/late game weighting, opponent report, prep sheet, and full macro scouting (GRID objective/duration parser, macro profile, Wilson-range summaries, synthetic demo simulation, and real-GRID review fixes)—test-first under [`.junie/guidelines.md`](.junie/guidelines.md). Details and timings in [AI_SHOWCASE.md](AI_SHOWCASE.md).
 
 ## How it is built
 
 - `src/draft/`: tournament draft order, game draft validation, series with hard/soft Fearless locks.
-- `src/scouting/`: team draft profile, ban impact with Wilson ranges, next-game ban ranking, games 1-2 vs 3-5 shifts.
+- `src/scouting/`: team draft profile, macro & objective profile (`macro.ts`), ban impact with Wilson ranges, next-game ban ranking, games 1-2 vs 3-5 shifts.
 - `src/board/`: board state for the UI (series on the board, lock reasons, ban view, position pools), opponent report, prep sheet, data loading.
 - `src/ui/`: React components that only render board state and dispatch actions.
 - `src/ingest/` and `scripts/ingest.ts`: GRID series-event feed reader that builds the local extract.
@@ -66,6 +67,8 @@ npm run ingest          # or STL_DATA_DIR=/path/to/clone npm run ingest
 ```
 
 The extract is written to `data/derived/lol-drafts.json`, which git ignores. Start the board with `npm run dev`, click **Open local extract** and choose that file; teams are listed by number of games. `npm run check:data` fails if any licensed data is tracked, and the public demo never contains it.
+
+Local validation against the official GRID LoL starter dataset (`stl-hackathon-2026-grid-starter/lol`, aggregate counts only—no team names or match records are published): 745 series parsed (0 skipped, 18 flagged `valid: false` in the feed), 45 teams, and 1,735 games with drafts (across all parsed series). Game duration was present in 100% of games (1,735/1,735), first blood and first tower in 99.9% (1,734/1,735, 0 double-counts), first void grub in 99.8% (1,732/1,735, 0 double-counts), and elemental drakes in 99.9% (1,734/1,735).
 
 `data/demo/demo-series.json` is not match data. The four teams are invented and every draft and result is simulated by `src/demo/generate.ts` from hand-written preferences and a fixed seed. Rebuild it with `npm run demo:data`.
 

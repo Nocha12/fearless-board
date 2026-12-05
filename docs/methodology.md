@@ -22,10 +22,11 @@ Fearless Board puts the series and the scouting on one screen and keeps them in 
 - "How does the opponent's draft strategy shift in a Fearless Draft game 3, 4 or 5?" Games 1-2 vs 3-5 sentences, and ban candidates weighted to the next game's number and side.
 - "What should we ban next?" The ban list for the game on the board, recomputed after every pick and ban, without champions already locked or banned.
 - "What does a ban cost them?" Win rate with the champion banned or Fearless-locked against open, with ranges, plus what they pick instead in the same position.
+- "How does the opponent play around objectives and game length?" First-objective rates (with 95% Wilson ranges, or counts on small samples), objective averages, and win rates for games under 30 minutes vs. 30 minutes or longer, with samples.
 
 ## Deliberate limits
 
 - No "live predicted win rate". With tens of games per team, a single percentage for a draft would look precise and be mostly noise. The board shows the evidence behind each number instead.
 - Bans are not random: a team may get a champion banned mostly by stronger opponents. A drop in win rate is a reason to look closer, not proof.
 - The game and side weights are chosen values, not fitted. Many candidates are compared at once without a multiple-comparison correction.
-- Macro context (jungle paths, objectives) is out of scope; the tool stays on the draft.
+- Macro summaries use games with macro data only; games without a positive known duration or winner do not contribute to pace win rates. Missing objective fields within a macro game default to zero or false, so incomplete feeds can undercount objectives. Tower counts use `destroyTower` only, excluding inhibitors and Nexus. Dragon counts exclude Elder Dragon. First dragon is omitted because final GRID `seriesState` snapshots only flag the first kill per elemental drake type; jungle paths are not tracked.
