@@ -11,6 +11,7 @@ export const prepSheet = (records: readonly SeriesRecord[], board: Board, scoute
   const view = nextBanView(records, board, { scoutedTeamId });
   const locked = [...view.locked].sort((a, b) => a.localeCompare(b));
   const pools = rolePools(records, board, scoutedTeamId);
+  const report = opponentReport(records, scoutedTeamId);
   const aWins = series.games.filter((game) => game.winner === setup.teamA.id).length;
   const bWins = series.games.filter((game) => game.winner === setup.teamB.id).length;
   const lines = [
@@ -25,7 +26,8 @@ export const prepSheet = (records: readonly SeriesRecord[], board: Board, scoute
   lines.push(
     `Positions left for ${team.name}: ${ROLE_NAMES.map((role) => `${role} ${pools[role].left.length}/${pools[role].total}`).join(', ')}`,
     'Their habits:',
-    ...opponentReport(records, scoutedTeamId).picks.slice(0, 3).map((line) => line.text),
+    ...report.picks.slice(0, 3).map((line) => line.text),
+    ...(report.macro.lines.length ? ['Macro & objectives:', ...report.macro.lines.slice(0, 3)] : []),
     'Every rate is out of the games shown next to it; ranges are 95% Wilson intervals.',
   );
   return lines.join('\n');

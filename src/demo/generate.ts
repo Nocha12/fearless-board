@@ -4,7 +4,17 @@
 import { applyAction, newGameDraft, type GameDraft } from '../draft/game';
 import type { Side } from '../draft/sequence';
 import { DRAFT_SEQUENCE } from '../draft/sequence';
-import type { GameRecord, SeriesRecord, TeamRef } from '../ingest/parse-feed';
+import type { GameMacro, GameRecord, SeriesRecord, TeamRef } from '../ingest/parse-feed';
+
+type DemoGameMacro = GameMacro & { durationSec: number };
+
+interface DemoGameRecord extends GameRecord {
+  macro: DemoGameMacro;
+}
+
+interface DemoSeriesRecord extends SeriesRecord {
+  games: DemoGameRecord[];
+}
 
 export const DEMO_SEED = 2026;
 
@@ -26,13 +36,14 @@ interface DemoTeam extends TeamRef {
   comfort: Record<string, number>;
   /** A ban the team saves for games 3 and later. */
   lateBan: string;
+  macroStyle: { dragons: number; voidGrubs: number; fighting: number; towers: number };
 }
 
 const TEAMS: readonly DemoTeam[] = [
-  { id: 'demo-1', name: 'Harbor Kites', ace: 'Azir', comfort: { Azir: 14, Taliyah: 5, Sejuani: 6, Gnar: 4, Ezreal: 4 }, lateBan: 'Kalista' },
-  { id: 'demo-2', name: 'Northgate Owls', ace: 'Vi', comfort: { Vi: 12, "Kai'Sa": 7, Orianna: 5, Ornn: 4, Lulu: 4 }, lateBan: 'Yone' },
-  { id: 'demo-3', name: 'Copper Foxes', ace: 'Rumble', comfort: { Rumble: 12, Rakan: 7, Xayah: 6, Ahri: 4, Viego: 4 }, lateBan: 'Maokai' },
-  { id: 'demo-4', name: 'Tidewall Rams', ace: 'Jinx', comfort: { Jinx: 12, Nautilus: 7, Aatrox: 5, Sylas: 5, 'Lee Sin': 4 }, lateBan: 'Renata Glasc' },
+  { id: 'demo-1', name: 'Harbor Kites', ace: 'Azir', comfort: { Azir: 14, Taliyah: 5, Sejuani: 6, Gnar: 4, Ezreal: 4 }, lateBan: 'Kalista', macroStyle: { dragons: 4, voidGrubs: 1, fighting: 1, towers: 1 } },
+  { id: 'demo-2', name: 'Northgate Owls', ace: 'Vi', comfort: { Vi: 12, "Kai'Sa": 7, Orianna: 5, Ornn: 4, Lulu: 4 }, lateBan: 'Yone', macroStyle: { dragons: 1, voidGrubs: 4, fighting: 1, towers: 1 } },
+  { id: 'demo-3', name: 'Copper Foxes', ace: 'Rumble', comfort: { Rumble: 12, Rakan: 7, Xayah: 6, Ahri: 4, Viego: 4 }, lateBan: 'Maokai', macroStyle: { dragons: 1, voidGrubs: 1, fighting: 4, towers: 1 } },
+  { id: 'demo-4', name: 'Tidewall Rams', ace: 'Jinx', comfort: { Jinx: 12, Nautilus: 7, Aatrox: 5, Sylas: 5, 'Lee Sin': 4 }, lateBan: 'Renata Glasc', macroStyle: { dragons: 1, voidGrubs: 1, fighting: 1, towers: 4 } },
 ];
 
 export const DEMO_TEAMS: readonly TeamRef[] = TEAMS.map(({ id, name }) => ({ id, name }));
@@ -66,13 +77,55 @@ const weighted = (rand: Rng, options: readonly string[], weight: (c: string) => 
   return options.at(-1) as string;
 };
 
+const simulateMacro = (rand: Rng, blue: DemoTeam, red: DemoTeam, blueWins: boolean): DemoGameMacro => {
+  const b = blue.macroStyle;
+  const r = red.macroStyle;
+  const chooseBlue = (blueWeight: number, redWeight: number): boolean =>
+    rand() * (blueWeight + redWeight) < blueWeight;
+  const allocate = (total: number, blueWeight: number, redWeight: number, cap = total): [number, number, boolean, boolean] => {
+    let blueCount = 0;
+    let redCount = 0;
+    let firstBlue = false;
+    let firstRed = false;
+    for (let i = 0; i < total; i += 1) {
+      const isBlue = redCount === cap || (blueCount < cap && chooseBlue(blueWeight, redWeight));
+      if (i === 0) {
+        firstBlue = isBlue;
+        firstRed = !isBlue;
+      }
+      if (isBlue) blueCount += 1;
+      else redCount += 1;
+    }
+    return [blueCount, redCount, firstBlue, firstRed];
+  };
+  const blueEdge = blueWins ? 1.3 : 1;
+  const redEdge = blueWins ? 1 : 1.3;
+  const durationSec = 1500 + Math.floor(rand() * 901);
+  const [blueDragons, redDragons] = allocate(3 + Math.floor(rand() * (durationSec < 1860 ? 2 : 3)), b.dragons * blueEdge, r.dragons * redEdge, 4);
+  const [blueGrubs, redGrubs, blueFirstGrub, redFirstGrub] = allocate(1 + Math.floor(rand() * 6), b.voidGrubs * blueEdge, r.voidGrubs * redEdge);
+  const [blueHeralds, redHeralds] = allocate(1, b.voidGrubs * blueEdge, r.voidGrubs * redEdge);
+  const [blueBarons, redBarons] = allocate(Math.floor(rand() * (durationSec < 1620 ? 2 : 3)), blueEdge, redEdge);
+  const towers = (style: number, won: boolean): number =>
+    Math.min(11, (won ? 6 : 1) + Math.floor(rand() * 4) + style - 1);
+  const blueTowers = towers(b.towers, blueWins);
+  const redTowers = towers(r.towers, !blueWins);
+  const blueFirstBlood = chooseBlue(b.fighting * blueEdge, r.fighting * redEdge);
+  const blueFirstTower = chooseBlue(b.towers * blueEdge, r.towers * redEdge);
+  return {
+    durationSec,
+    blue: { firstBlood: blueFirstBlood, firstTower: blueFirstTower, firstVoidGrub: blueFirstGrub, dragons: blueDragons, voidGrubs: blueGrubs, heralds: blueHeralds, barons: blueBarons, towers: blueTowers },
+    red: { firstBlood: !blueFirstBlood, firstTower: !blueFirstTower, firstVoidGrub: redFirstGrub, dragons: redDragons, voidGrubs: redGrubs, heralds: redHeralds, barons: redBarons, towers: redTowers },
+  };
+};
+
 const simulateGame = (
   rand: Rng,
+  macroRand: Rng,
   gameNumber: number,
   blue: DemoTeam,
   red: DemoTeam,
   locked: readonly string[],
-): GameRecord => {
+): DemoGameRecord => {
   let draft: GameDraft = newGameDraft(locked);
   const open = (): string[] =>
     ALL_CHAMPIONS.filter((c) => !locked.includes(c) && !draft.actions.some((a) => a.champion === c));
@@ -113,6 +166,7 @@ const simulateGame = (
     blue: ref(blue),
     red: ref(red),
     winnerId: blueWins ? blue.id : red.id,
+    macro: simulateMacro(macroRand, blue, red, blueWins),
     actions: draft.actions.map((a, i) => ({
       seq: i + 1,
       type: a.step.type,
@@ -123,22 +177,24 @@ const simulateGame = (
 };
 
 /** Round robin of best-of-5 hard Fearless series between the made-up teams. */
-export const generateDemoSeries = (seed: number = DEMO_SEED): SeriesRecord[] => {
+export const generateDemoSeries = (seed: number = DEMO_SEED): DemoSeriesRecord[] => {
   const rand = rng(seed);
-  const out: SeriesRecord[] = [];
+  // Keep the existing drafts and results stable when macro simulation changes.
+  const macroRand = rng(seed ^ 0x6d616372);
+  const out: DemoSeriesRecord[] = [];
   for (let round = 0; round < ROUNDS; round += 1) {
     for (let i = 0; i < TEAMS.length; i += 1) {
       for (let j = i + 1; j < TEAMS.length; j += 1) {
         const a = TEAMS[i] as DemoTeam;
         const b = TEAMS[j] as DemoTeam;
-        const games: GameRecord[] = [];
+        const games: DemoGameRecord[] = [];
         const locked: string[] = [];
         const wins = { [a.id]: 0, [b.id]: 0 };
         // First game: sides swap every round. After that the loser of the last game takes blue.
         let blue = round % 2 === 0 ? a : b;
         while (Math.max(wins[a.id] as number, wins[b.id] as number) < 3) {
           const red = blue === a ? b : a;
-          const game = simulateGame(rand, games.length + 1, blue, red, locked);
+          const game = simulateGame(rand, macroRand, games.length + 1, blue, red, locked);
           games.push(game);
           locked.push(...game.actions.filter((x) => x.type === 'pick').map((x) => x.champion));
           wins[game.winnerId as string] = (wins[game.winnerId as string] as number) + 1;

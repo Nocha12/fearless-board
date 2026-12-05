@@ -1,5 +1,6 @@
 import type { SeriesRecord, TeamRef } from '../ingest/parse-feed';
 import { banImpact, describeBanImpact, describeLockImpact } from '../scouting/ban-impact';
+import { describeMacroProfile, teamMacroProfile } from '../scouting/macro';
 import { setShiftSummary } from '../scouting/set-shifts';
 import { teamDraftProfile, type Tendency } from '../scouting/tendencies';
 
@@ -18,6 +19,7 @@ export interface OpponentReport {
   firstPicks: ReportLine[];
   lateShift: { enoughSample: boolean; caveat: string | null; lines: string[] };
   banEffects: { champion: string; text: string; lockText: string | null }[];
+  macro: { games: number; lines: string[] };
 }
 
 const line = (t: Tendency, text: string): ReportLine => ({ champion: t.champion, count: t.count, of: t.of, text });
@@ -32,6 +34,7 @@ export const opponentReport = (
   options: { opponentId?: string; minSample?: number } = {},
 ): OpponentReport => {
   const profile = teamDraftProfile(records, teamId, { opponentId: options.opponentId });
+  const macro = teamMacroProfile(records, teamId, { opponentId: options.opponentId, minSample: options.minSample });
   const shift = setShiftSummary(profile);
   const minSample = options.minSample ?? 5;
   return {
@@ -55,5 +58,6 @@ export const opponentReport = (
         text: describeBanImpact(i),
         lockText: describeLockImpact(i),
       })),
+    macro: { games: macro.games, lines: describeMacroProfile(macro) },
   };
 };

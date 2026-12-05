@@ -3,6 +3,29 @@ import { opponentReport } from '../src/board/report';
 import { A, B, game, series } from './helpers/records';
 
 describe('opponentReport', () => {
+  it('reports no macro data for draft-only games', () => {
+    const records = [series('1', [game(1, { won: true, picks: ['Ahri'] })])];
+    expect(opponentReport(records, A.id).macro).toEqual({ games: 0, lines: [] });
+  });
+
+  it('filters macro games by opponent and applies the requested sample threshold', () => {
+    // Against Beta: Alpha gets each first objective once in 2 games; its
+    // 2 and 4 dragons average 3, and it wins the short game but loses the long one.
+    const empty = { firstBlood: false, firstTower: false, firstVoidGrub: false, dragons: 0, voidGrubs: 0, heralds: 0, barons: 0, towers: 0 };
+    const first = { ...game(1, { won: true }), macro: { durationSec: 1200, blue: { ...empty, firstBlood: true, firstTower: true, dragons: 2, towers: 4 }, red: empty } };
+    const second = { ...game(2, { blue: B, won: false }), macro: { durationSec: 1800, blue: empty, red: { ...empty, firstVoidGrub: true, voidGrubs: 2, dragons: 4, towers: 2 } } };
+    const C = { id: '3', name: 'Gamma' };
+    const records = [series('valid', [first, second, game(3, { won: true })]), series('invalid', [first], false), series('other', [{ ...first, red: C }])];
+    expect(opponentReport(records, A.id, { opponentId: B.id, minSample: 2 }).macro).toEqual({
+      games: 2,
+      lines: [
+        'First blood: 50% (1 of 2, 9-91%); first tower: 50% (1 of 2, 9-91%); first void grub: 50% (1 of 2, 9-91%).',
+        'Wins under 30 minutes: 1 of 1 (fewer than 2 games, no rate). Wins at 30 minutes or longer: 0 of 1 (fewer than 2 games, no rate).',
+        'Averages over 2 games: 3 dragons, 1 void grubs, 0 heralds, 0 barons, 3 towers. Average game length: 25 minutes (2 games).',
+      ],
+    });
+  });
+
   it('returns an empty report when the team has no games', () => {
     expect(opponentReport([], A.id)).toEqual({
       team: null,
@@ -12,6 +35,7 @@ describe('opponentReport', () => {
       firstPicks: [],
       lateShift: { enoughSample: false, caveat: 'No games in sets 3-5 on record.', lines: [] },
       banEffects: [],
+      macro: { games: 0, lines: [] },
     });
   });
 
@@ -211,6 +235,7 @@ describe('opponentReport', () => {
       banEffects: [
         { champion: 'Azir', text: 'With Azir banned: 0 wins in 1 game, against 1 win in 1 with it open. Too few games to call it a trend.', lockText: null },
       ],
+      macro: { games: 0, lines: [] },
     });
   });
 });
