@@ -6,7 +6,7 @@ Plan a League of Legends **Fearless Draft** series on one board and see which ba
 
 Built for the Cloud9 x JetBrains "Sky's The Limit" Hackathon 2026, Category 2 (LoL Macro Scouting & Draft Management), with WebStorm and the Junie coding agent.
 
-![Fearless Board, game 2 of a Bo5: champions picked in game 1 are locked, the ban list is recomputed for the next game](docs/board.png)
+![Fearless Board: Fearless Draft planner with position filters, quick-ban telemetry, and head-to-head macro comparison](docs/board.png)
 
 ## What a coach can do
 
@@ -15,7 +15,8 @@ Built for the Cloud9 x JetBrains "Sky's The Limit" Hackathon 2026, Category 2 (L
 - **Ban for the next game.** "Bans against" lists the opponent's champions still open to them, recomputed after every pick and ban. Each one shows how often they take it when it is there on their turn, their win range with it (95% Wilson), the games behind it, and how many champions they have left in that position. Thin samples are marked "few games".
 - **Watch pools shrink.** "Champions left by position" shows, for both teams, how many of the champions they have played in each position are still open (low counts are highlighted).
 - **Read the opponent's habits.** Most picked, banned against them, blue-side first pick, how picks and bans change from games 1-2 to games 3-5, and what happens to their win rate when a main champion is banned or Fearless-locked, with what they pick instead.
-- **Scout macro & objectives.** First blood, first tower and first void grub rates with 95% Wilson ranges, objective averages (elemental dragons, void grubs, heralds, barons, pure towers), and short (<30 min) vs. long (30 min or longer) game win rates, each with sample sizes.
+- **Compare macro & objectives head-to-head.** Side-by-side team macro comparison (first blood, first tower, first void grub, short <30 min vs. long 30 min+ win rates, objective averages, and average game length with sample-gated edge deltas), plus full 95% Wilson ranges in the scouting report.
+- **Filter by position & spot filled roles.** Filter both the champion picker and ban recommendations by position (`top`/`jungle`/`mid`/`bot`/`support`), one-click quick-ban on your ban turns, and automatically tag or hide ban candidates whose main role the scouted team has already picked in the current game.
 - **Copy a prep sheet.** A plain-text summary for the next game, ready to paste into the team chat.
 - **Use real match data locally.** Build an extract from the official GRID data and open it in the board ("Open local extract"). The file is read in the browser and never uploaded.
 

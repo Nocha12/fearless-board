@@ -87,3 +87,34 @@ button.primary { background: var(--accent); color: #03131c; border-color: var(--
 .report-block ul { padding-left: 18px; margin: 4px 0; }
 .report-block li { margin-bottom: 4px; font-size: 12.5px; }
 footer { margin-top: 26px; color: var(--muted); font-size: 12px; }
+
+.role-chips { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 8px; }
+.chip { padding: 3px 9px; font-size: 11.5px; border-radius: 999px; background: #101828; color: var(--muted); border: 1px solid var(--line); text-transform: capitalize; transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease; }
+.chip:hover { border-color: var(--accent); color: var(--text); }
+.chip:focus-visible, .quick-ban:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.chip.active { background: #133147; color: var(--accent); border-color: var(--accent); font-weight: 600; }
+.picker-empty { margin-top: 10px; display: flex; align-items: center; gap: 8px; }
+.ban-controls { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.filled-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); cursor: pointer; }
+.filled-toggle input { width: 14px; height: 14px; accent-color: var(--accent); }
+.candidates { padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.candidates li { padding: 8px 10px; border: 1px solid #202b40; border-radius: 7px; background: #121a2a; }
+.candidates li.filled-role { border-color: #3a3220; background: #151a25; }
+.filled-tag { font-size: 10.5px; padding: 1px 6px; border-radius: 9px; background: #3b2f12; color: var(--warn); font-weight: 600; }
+.quick-ban { padding: 2px 8px; font-size: 11.5px; border-color: #ff5d6266; color: #ff8a8e; background: #29161e; font-weight: 600; }
+.quick-ban:hover { background: #3b1c28; border-color: var(--red); color: #ffd4d6; }
+.cand-stats { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 5px; font-size: 11px; font-variant-numeric: tabular-nums; }
+.cand-stats span { padding: 1px 6px; border-radius: 4px; background: #0d1422; border: 1px solid #222e45; color: #b8c4db; }
+.candidates li p.cand-note { margin: 6px 0 0; font-size: 11.5px; line-height: 1.45; color: var(--muted); }
+.macro-compare { margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.macro-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.macro-head h2 { margin: 0; font-size: 15px; }
+.macro-compare table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.macro-compare th, .macro-compare td { padding: 4px 5px; border-bottom: 1px solid #1f2a3e; text-align: right; }
+.macro-compare thead th:first-child, .macro-compare tbody th { text-align: left; color: var(--muted); font-weight: 500; }
+.macro-compare th.side-blue { color: var(--blue); }
+.macro-compare th.side-red { color: var(--red); }
+.edge { display: inline-block; min-width: 44px; text-align: center; padding: 1px 5px; border-radius: 4px; font-size: 11px; font-weight: 600; }
+.edge.pos { background: #103326; color: #5fe0a5; }
+.edge.neg { background: #361920; color: #ff8589; }
+.edge.neutral { background: #1a2336; color: var(--muted); }

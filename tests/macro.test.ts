@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseSeriesFeed } from '../src/ingest/parse-feed';
 import type { GameMacro, TeamMacro } from '../src/ingest/parse-feed';
-import { describeMacroProfile, teamMacroProfile } from '../src/scouting/macro';
+import { compareMacroProfiles, describeMacroProfile, teamMacroProfile } from '../src/scouting/macro';
 import { A, B, game, series } from './helpers/records';
 
 // Invented GRID-shaped records, not match data.
@@ -170,5 +170,65 @@ describe('describeMacroProfile', () => {
     expect(describeMacroProfile(profile, { minSample: 1 })[0]).toContain('First blood: 100% (1 of 1, 21-100%)');
     expect(describeMacroProfile(teamMacroProfile(records, A.id, { minSample: 1 }))[1]).toContain('Wins under 30 minutes: 100% (1 of 1, 21-100%).');
     expect(describeMacroProfile(profile, { minSample: 2 })[0]).toContain('(fewer than 2 games, no rate).');
+  });
+});
+describe('compareMacroProfiles', () => {
+  const pairGame = (n: number, aWon: boolean, durationSec: number, aMacro: TeamMacro, bMacro: TeamMacro) => ({
+    ...game(n, { blue: A, won: aWon }),
+    macro: { durationSec, blue: aMacro, red: bMacro },
+  });
+
+  it('computes head-to-head rate and objective deltas when both teams meet minSample', () => {
+    const recordsA = Array.from({ length: 5 }, (_, i) =>
+      series(`a${i}`, [
+        pairGame(
+          1,
+          i < 4,
+          1600,
+          macroTeam({ firstBlood: i < 4, firstTower: i < 3, firstVoidGrub: i < 3, dragons: 3, barons: 1, towers: 8 }),
+          macroTeam({ firstBlood: i >= 4, firstTower: i >= 3, firstVoidGrub: i >= 3, dragons: 1, barons: 0, towers: 4 }),
+        ),
+      ]),
+    );
+    const recordsB = Array.from({ length: 5 }, (_, i) =>
+      series(`b${i}`, [
+        pairGame(
+          1,
+          i >= 2,
+          2000,
+          macroTeam(),
+          macroTeam({ firstBlood: i < 2, firstTower: i < 2, firstVoidGrub: i < 1, dragons: 1, barons: 0, towers: 4 }),
+        ),
+      ]),
+    );
+    const cmp = compareMacroProfiles(teamMacroProfile(recordsA, A.id), teamMacroProfile(recordsB, B.id));
+    expect(cmp.gamesA).toBe(5);
+    expect(cmp.gamesB).toBe(5);
+    expect(cmp.firstBlood.delta).toBeCloseTo(0.4, 5);
+    expect(cmp.firstTower.delta).toBeCloseTo(0.2, 5);
+    expect(cmp.firstVoidGrub.delta).toBeCloseTo(0.4, 5);
+    expect(cmp.dragons.delta).toBeCloseTo(2, 5);
+    expect(cmp.barons.delta).toBeCloseTo(1, 5);
+    expect(cmp.towers.delta).toBeCloseTo(4, 5);
+    expect(cmp.durationSec.delta).toBeCloseTo(-400, 5);
+  });
+
+  it('withholds rate, objective, and duration deltas when either side is below minSample or has zero games', () => {
+    const records = [
+      series('s1', [pairGame(1, true, 1700, macroTeam({ firstBlood: true, dragons: 2 }), macroTeam({ firstBlood: false, dragons: 1 }))]),
+    ];
+    const cmp = compareMacroProfiles(teamMacroProfile(records, A.id), teamMacroProfile(records, B.id));
+    expect(cmp.firstBlood.delta).toBeNull();
+    expect(cmp.shortGames.delta).toBeNull();
+    expect(cmp.dragons.a).toBeCloseTo(2, 5);
+    expect(cmp.dragons.b).toBeCloseTo(1, 5);
+    expect(cmp.dragons.delta).toBeNull();
+    expect(cmp.durationSec.delta).toBeNull();
+
+    // 0-game opponent yields null averages and null deltas
+    const empty = teamMacroProfile([], B.id);
+    const cmpEmpty = compareMacroProfiles(teamMacroProfile(records, A.id), empty);
+    expect(cmpEmpty.dragons.b).toBeNull();
+    expect(cmpEmpty.dragons.delta).toBeNull();
   });
 });

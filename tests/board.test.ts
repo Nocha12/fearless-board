@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   availability,
   createBoard,
+  filledRoles,
   finishGame,
   nextBanView,
   pick,
@@ -125,6 +126,17 @@ describe('board', () => {
     expect(pools.mid).toEqual({ left: ['Azir', 'Orianna'], total: 3 });
     // Sejuani was picked in game 1, Vi only banned.
     expect(pools.jungle).toEqual({ left: ['Vi'], total: 2 });
+  });
+
+  it('tracks filled main roles for each team in the current draft only', () => {
+    // 6 bans, then B1 (A picks Rumble -> top), R1 (B picks Ahri -> mid), R2 (B picks Sejuani -> jungle).
+    const steps = ['Ashe', 'Vi', 'Azir', 'Orianna', 'Nautilus', 'Jinx', 'Rumble', 'Ahri', 'Sejuani'];
+    const board = draftAll(createBoard(setup, { blueTeamId: A.id }), steps);
+    expect(filledRoles(board, A.id)).toEqual(['top']);
+    expect(filledRoles(board, B.id)).toEqual(['mid', 'jungle']);
+    expect(filledRoles(board, 'unknown-team')).toEqual([]);
+    const view = nextBanView([], board, { scoutedTeamId: B.id });
+    expect(view.filledRoles).toEqual(['mid', 'jungle']);
   });
 
   it('ranks next-game bans against the opponent without champions it can no longer pick', () => {
