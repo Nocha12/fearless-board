@@ -109,3 +109,94 @@ export const describeMacroProfile = (profile: MacroProfile, options: { minSample
       `${number(a.heralds)} heralds, ${number(a.barons)} barons, ${number(a.towers)} towers.${duration}`,
   ];
 };
+
+export interface MacroRateDelta {
+  a: MacroRate;
+  b: MacroRate;
+  /** Rate difference (a - b) when both sides meet minSample; otherwise null. */
+  delta: number | null;
+}
+
+export interface MacroWinDelta {
+  a: WinRecord;
+  b: WinRecord;
+  /** Win-rate difference (a - b) when both sides meet minSample; otherwise null. */
+  delta: number | null;
+}
+
+export interface MacroAverageDelta {
+  a: number | null;
+  b: number | null;
+  /** Average difference (a - b) when both sides meet minSample; otherwise null. */
+  delta: number | null;
+}
+
+export interface MacroComparison {
+  gamesA: number;
+  gamesB: number;
+  minSample: number;
+  firstBlood: MacroRateDelta;
+  firstTower: MacroRateDelta;
+  firstVoidGrub: MacroRateDelta;
+  shortGames: MacroWinDelta;
+  longGames: MacroWinDelta;
+  durationSec: MacroAverageDelta;
+  dragons: MacroAverageDelta;
+  voidGrubs: MacroAverageDelta;
+  heralds: MacroAverageDelta;
+  barons: MacroAverageDelta;
+  towers: MacroAverageDelta;
+}
+
+const finiteOrNull = (v: number | null): number | null => (v !== null && Number.isFinite(v) ? v : null);
+
+export const compareMacroProfiles = (
+  a: MacroProfile,
+  b: MacroProfile,
+  options: { minSample?: number } = {},
+): MacroComparison => {
+  const minSample = options.minSample ?? Math.max(a.minSample, b.minSample);
+  const rateDelta = (ra: MacroRate, rb: MacroRate): MacroRateDelta => {
+    const ar = finiteOrNull(ra.rate);
+    const br = finiteOrNull(rb.rate);
+    return {
+      a: ra,
+      b: rb,
+      delta: ra.of >= minSample && rb.of >= minSample && ar !== null && br !== null ? ar - br : null,
+    };
+  };
+  const winDelta = (wa: WinRecord, wb: WinRecord): MacroWinDelta => {
+    const aw = finiteOrNull(wa.winRate);
+    const bw = finiteOrNull(wb.winRate);
+    return {
+      a: wa,
+      b: wb,
+      delta: wa.games >= minSample && wb.games >= minSample && aw !== null && bw !== null ? aw - bw : null,
+    };
+  };
+  const avgDelta = (va: number | null, vb: number | null, nA: number, nB: number): MacroAverageDelta => {
+    const fa = nA > 0 ? finiteOrNull(va) : null;
+    const fb = nB > 0 ? finiteOrNull(vb) : null;
+    return {
+      a: fa,
+      b: fb,
+      delta: nA >= minSample && nB >= minSample && fa !== null && fb !== null ? fa - fb : null,
+    };
+  };
+  return {
+    gamesA: a.games,
+    gamesB: b.games,
+    minSample,
+    firstBlood: rateDelta(a.firstBlood, b.firstBlood),
+    firstTower: rateDelta(a.firstTower, b.firstTower),
+    firstVoidGrub: rateDelta(a.firstVoidGrub, b.firstVoidGrub),
+    shortGames: winDelta(a.shortGames, b.shortGames),
+    longGames: winDelta(a.longGames, b.longGames),
+    durationSec: avgDelta(a.averages.durationSec, b.averages.durationSec, a.durationGames, b.durationGames),
+    dragons: avgDelta(a.averages.dragons, b.averages.dragons, a.games, b.games),
+    voidGrubs: avgDelta(a.averages.voidGrubs, b.averages.voidGrubs, a.games, b.games),
+    heralds: avgDelta(a.averages.heralds, b.averages.heralds, a.games, b.games),
+    barons: avgDelta(a.averages.barons, b.averages.barons, a.games, b.games),
+    towers: avgDelta(a.averages.towers, b.averages.towers, a.games, b.games),
+  };
+};

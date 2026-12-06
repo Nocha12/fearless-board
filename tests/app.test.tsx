@@ -218,4 +218,49 @@ describe('App', () => {
     expect(await screen.findByRole('alert')).toBeTruthy();
     expect(screen.getByRole('alert').textContent).toMatch(/Expected a list of series/);
   });
+
+  it('filters champions and ban candidates by position and supports quick-ban on ban turns', () => {
+    render(<App demoRecords={records} />);
+    // Filter champion picker to support only
+    const champFilter = screen.getByRole('group', { name: 'Filter champions by position' });
+    fireEvent.click(within(champFilter).getByRole('button', { name: 'support' }));
+    const champList = screen.getByLabelText('Champions');
+    expect(within(champList).queryByRole('button', { name: 'Thresh' })).toBeTruthy();
+    expect(within(champList).queryByRole('button', { name: 'Rumble' })).toBeNull();
+
+    // Quick-ban top candidate straight from Ban planner
+    const planner = screen.getByLabelText('Ban planner');
+    const topName = within(planner).getAllByRole('listitem')[0]!.querySelector('b')!.textContent!;
+    fireEvent.click(within(planner).getByRole('button', { name: `Ban ${topName}` }));
+    expect(screen.getByTestId('slot-B-ban1').textContent).toContain(topName);
+    // Next turn is Red ban 1 (Copper Foxes' own ban turn): quick-ban against Copper Foxes is hidden
+    expect(within(planner).queryByRole('button', { name: /^Ban / })).toBeNull();
+  });
+
+  it('marks and optionally hides ban candidates whose main role is already picked by the scouted team', () => {
+    render(<App demoRecords={records} />);
+    // 6 bans + B1 pick + R1 pick (Copper Foxes picks Rumble -> top)
+    for (const c of ['Ashe', 'Bard', 'Corki', 'Draven', 'Ezreal', 'Fiora', 'Orianna', 'Rumble']) {
+      lockIn(c);
+    }
+    const planner = screen.getByLabelText('Ban planner');
+    // During a pick turn quick-ban buttons must not render
+    expect(within(planner).queryByRole('button', { name: /^Ban / })).toBeNull();
+    // Hide filled roles toggle appears because Copper Foxes filled top
+    const toggle = within(planner).getByLabelText(/Hide filled \(top\)/) as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+    // Unconditionally assert Role filled tag appears and Hide filled removes all filled-role cards
+    expect(within(planner).getAllByText('Role filled').length).toBeGreaterThan(0);
+    fireEvent.click(toggle);
+    expect(within(planner).queryByText('Role filled')).toBeNull();
+  });
+
+  it('renders the head-to-head macro comparison table for both teams', () => {
+    render(<App demoRecords={records} />);
+    const cmp = screen.getByLabelText('Head-to-head macro comparison');
+    expect(cmp.textContent).toContain('Harbor Kites');
+    expect(cmp.textContent).toContain('Copper Foxes');
+    expect(cmp.textContent).toContain('First blood');
+    expect(cmp.textContent).toContain('Avg game length');
+  });
 });

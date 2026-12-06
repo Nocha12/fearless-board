@@ -1,6 +1,6 @@
 // State of the draft board: one series between two teams, the game being drafted, and what the
 // coach can still do. Pure functions over plain data so the UI only renders and dispatches.
-import { playsRole, ROLE_NAMES, type Role } from '../data/champion-roles';
+import { mainRoleOf, playsRole, ROLE_NAMES, type Role } from '../data/champion-roles';
 import { applyAction, currentStep, isComplete, newGameDraft, picksOf, type GameDraft } from '../draft/game';
 import type { Side } from '../draft/sequence';
 import { lockedChampions, newSeries, recordGame, remainingPool, type FearlessMode, type Series } from '../draft/series';
@@ -146,12 +146,28 @@ export const rolePools = (
   return remainingPool(board.series, teamId, pool) as Record<Role, { left: string[]; total: number }>;
 };
 
+/** Main positions already picked by `teamId` in the current game's draft (in pick order, deduplicated). */
+export const filledRoles = (board: Board, teamId: string): Role[] => {
+  const { teamA, teamB } = board.setup;
+  if (teamId !== teamA.id && teamId !== teamB.id) return [];
+  const side: Side = board.blueTeamId === teamId ? 'blue' : 'red';
+  const seen = new Set<Role>();
+  for (const a of board.draft.actions) {
+    if (a.step.side !== side || a.step.type !== 'pick' || !a.champion) continue;
+    const role = mainRoleOf(a.champion);
+    if (role) seen.add(role);
+  }
+  return [...seen];
+};
+
 export interface NextBanView {
   gameNumber: number;
   /** The scouted team's side in the game on the board. */
   side: Side;
   /** Champions locked for the scouted team by earlier games. */
   locked: string[];
+  /** Main positions the scouted team has already picked in the current game's draft. */
+  filledRoles: Role[];
   candidates: (BanCandidate & { text: string })[];
 }
 
@@ -175,5 +191,5 @@ export const nextBanView = (
     next: { gameNumber: Math.min(n, 5), side },
     locked: [...locked, ...gone],
   });
-  return { gameNumber: n, side, locked, candidates: candidates.map((c) => ({ ...c, text: describeBanCandidate(c) })) };
+  return { gameNumber: n, side, locked, filledRoles: filledRoles(board, scoutedTeamId), candidates: candidates.map((c) => ({ ...c, text: describeBanCandidate(c) })) };
 };

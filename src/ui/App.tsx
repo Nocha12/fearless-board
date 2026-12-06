@@ -16,7 +16,8 @@ import {
 import { bestMatch, championList, parseRecordsFile, teamsByGames } from '../board/data-source';
 import { prepSheet } from '../board/prep-sheet';
 import { opponentReport } from '../board/report';
-import { mainRoleOf, ROLE_NAMES } from '../data/champion-roles';
+import { mainRoleOf, playsRole, ROLE_NAMES, rolesOf, type Role } from '../data/champion-roles';
+import { compareMacroProfiles, teamMacroProfile, type MacroComparison } from '../scouting/macro';
 import { currentStep, isComplete, type GameDraft } from '../draft/game';
 import { DRAFT_SEQUENCE, type Side } from '../draft/sequence';
 import type { FearlessMode } from '../draft/series';
@@ -272,6 +273,13 @@ function SeriesView({ initial, records, champions }: { initial: Board; records: 
     [records, board, scoutedId],
   );
   const report = useMemo(() => opponentReport(records, scoutedId), [records, scoutedId]);
+  const macroCmp = useMemo(
+    () => compareMacroProfiles(teamMacroProfile(records, teamA.id), teamMacroProfile(records, teamB.id)),
+    [records, teamA.id, teamB.id],
+  );
+  const activeStep = board.series.winner ? null : currentStep(board.draft);
+  const canQuickBan =
+    activeStep?.type === 'ban' && sideTeam(board, activeStep.side).id !== scoutedId;
 
   return (
     <main className="grid">
@@ -317,11 +325,14 @@ function SeriesView({ initial, records, champions }: { initial: Board; records: 
             <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{copyFallback}</pre>
           </div>
         )}
-        {view ? <BanList view={view} team={scouted.name} /> : <p>The series is over.</p>}
+        {view ? <BanList key={`${scoutedId}-${view.gameNumber}`} view={view} team={scouted.name} canQuickBan={canQuickBan} onQuickBan={apply} /> : <p>The series is over.</p>}
         <Pools records={records} board={board} />
       </section>
 
       <section className="panel report" aria-label="Scouting report">
+        {(macroCmp.gamesA > 0 || macroCmp.gamesB > 0) && (
+          <MacroCompare teamA={teamA.name} teamB={teamB.name} teamAIsBlue={board.blueTeamId === teamA.id} cmp={macroCmp} />
+        )}
         <h2>{scouted.name}: draft habits</h2>
         <p className="muted">{report.games} past games in the loaded data.</p>
         <ReportList title="Most picked" lines={report.picks.map((l) => l.text)} />
@@ -414,13 +425,16 @@ function Picker({
   onUndo: () => void;
 }) {
   const [query, setQuery] = useState('');
+  const [roleFilter, setRoleFilter] = useState<Role | 'all'>('all');
   const step = currentStep(board.draft);
   const q = query.trim().toLowerCase();
-  const shown = champions.filter((c) => !q || c.toLowerCase().includes(q));
-  const firstOpen = bestMatch(champions, query, (c) => availability(board, c).ok);
+  const rolePool = roleFilter === 'all' ? champions : champions.filter((c) => playsRole(c, roleFilter));
+  const shown = rolePool.filter((c) => !q || c.toLowerCase().includes(q));
+  const firstOpen = bestMatch(rolePool, query, (c) => availability(board, c).ok);
   const choose = (c: string | null) => {
     onPick(c);
     setQuery('');
+    setRoleFilter('all');
   };
   return (
     <div className="picker">
@@ -443,19 +457,51 @@ function Picker({
           Undo
         </button>
       </div>
-      <ul className="champs" aria-label="Champions">
-        {shown.map((c) => {
-          const why = reasonText(board, c);
-          return (
-            <li key={c}>
-              <button type="button" disabled={why !== null} onClick={() => choose(c)} title={why ?? mainRoleOf(c) ?? 'position unknown'}>
-                <span>{c}</span>
-                {why && <small className="why">{why}</small>}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      <div className="role-chips" role="group" aria-label="Filter champions by position">
+        <button
+          type="button"
+          className={roleFilter === 'all' ? 'chip active' : 'chip'}
+          aria-pressed={roleFilter === 'all'}
+          onClick={() => setRoleFilter('all')}
+        >
+          All
+        </button>
+        {ROLE_NAMES.map((r) => (
+          <button
+            key={r}
+            type="button"
+            className={roleFilter === r ? 'chip active' : 'chip'}
+            aria-pressed={roleFilter === r}
+            onClick={() => setRoleFilter(r)}
+          >
+            {r}
+          </button>
+        ))}
+      </div>
+      {shown.length === 0 ? (
+        <div className="picker-empty">
+          <p className="muted">No champions match this filter.</p>
+          {roleFilter !== 'all' && (
+            <button type="button" className="chip" onClick={() => setRoleFilter('all')}>
+              Show all positions
+            </button>
+          )}
+        </div>
+      ) : (
+        <ul className="champs" aria-label="Champions">
+          {shown.map((c) => {
+            const why = reasonText(board, c);
+            return (
+              <li key={c}>
+                <button type="button" disabled={why !== null} onClick={() => choose(c)} title={why ?? mainRoleOf(c) ?? 'position unknown'}>
+                  <span>{c}</span>
+                  {why && <small className="why">{why}</small>}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }
@@ -540,37 +586,133 @@ function SeriesHistory({ board }: { board: Board }) {
   );
 }
 
-function BanList({ view, team }: { view: ReturnType<typeof nextBanView>; team: string }) {
+function BanList({
+  view,
+  team,
+  canQuickBan,
+  onQuickBan,
+}: {
+  view: ReturnType<typeof nextBanView>;
+  team: string;
+  canQuickBan: boolean;
+  onQuickBan: (champion: string) => void;
+}) {
+  const [roleFilter, setRoleFilter] = useState<Role | 'all'>('all');
+  const [hideFilled, setHideFilled] = useState(false);
+
+  useEffect(() => {
+    if (view.filledRoles.length === 0) setHideFilled(false);
+  }, [view.filledRoles.length]);
+
   if (view.candidates.length === 0) return <p>No candidates: {team} has no past games in the loaded data.</p>;
+
+  const isRoleFilled = (champion: string): boolean => {
+    if (roleFilter !== 'all') return view.filledRoles.includes(roleFilter);
+    const roles = rolesOf(champion);
+    return roles.length > 0 && roles.every((r) => view.filledRoles.includes(r));
+  };
+
+  const visible = view.candidates.filter((c) => {
+    if (roleFilter !== 'all' && !playsRole(c.champion, roleFilter)) return false;
+    if (hideFilled && isRoleFilled(c.champion)) return false;
+    return true;
+  });
+
+  const emptyMessage =
+    hideFilled && roleFilter === 'all'
+      ? 'All remaining ban candidates are in positions already filled this game.'
+      : hideFilled
+        ? `All ${roleFilter} ban candidates are hidden because that position is already filled.`
+        : 'No ban candidates match this position filter.';
+
   return (
     <>
       <p className="muted">
-        Game {view.gameNumber}, {team} on {view.side} side. Champions already locked or banned are left out. Ordered by how often they take it when
-        it is there on their turn, times the low end of their win range.
+        Game {view.gameNumber}, {team} on {view.side} side. Locked or banned champions are excluded; ordered by weighted pick rate × low end of win range.
       </p>
-      <ol className="candidates">
-        {view.candidates.map((c) => (
-          <li key={c.champion} className={c.enoughSample ? '' : 'thin'}>
-            <div className="cand-head">
-              <b>{c.champion}</b>
-              <span className="role">{c.role ?? 'position unknown'}</span>
-              <span className="sample">{c.enoughSample ? `${c.openGames} games` : 'few games'}</span>
-            </div>
-            {/* Below the sample threshold the board gives counts only, so no percentage bars. */}
-            {c.enoughSample && (
-              <div className="bars" aria-hidden="true">
-                <Bar label="pick rate" value={c.weightedPickRate} />
-                {c.weightedWinRange ? (
-                  <RangeBar low={c.weightedWinRange.low} high={c.weightedWinRange.high} />
-                ) : (
-                  <span className="bar-label">no picked games</span>
+      <div className="ban-controls">
+        <div className="role-chips" role="group" aria-label="Filter ban candidates by position">
+          <button
+            type="button"
+            className={roleFilter === 'all' ? 'chip active' : 'chip'}
+            aria-pressed={roleFilter === 'all'}
+            onClick={() => setRoleFilter('all')}
+          >
+            All
+          </button>
+          {ROLE_NAMES.map((r) => (
+            <button
+              key={r}
+              type="button"
+              className={roleFilter === r ? 'chip active' : 'chip'}
+              aria-pressed={roleFilter === r}
+              onClick={() => setRoleFilter(r)}
+            >
+              {r}
+            </button>
+          ))}
+        </div>
+        {view.filledRoles.length > 0 && (
+          <label className="filled-toggle">
+            <input type="checkbox" checked={hideFilled} onChange={(e) => setHideFilled(e.target.checked)} />
+            <span>Hide filled ({view.filledRoles.join(', ')})</span>
+          </label>
+        )}
+      </div>
+      {visible.length === 0 ? (
+        <p className="muted">{emptyMessage}</p>
+      ) : (
+        <ol className="candidates">
+          {visible.map((c) => {
+            const isFilled = isRoleFilled(c.champion);
+            const losses = c.picked.games - c.picked.wins;
+            const fitLabel = c.fit
+              ? [c.fit.gameNumber !== null ? `G${c.fit.gameNumber}` : null, c.fit.side].filter(Boolean).join(' ')
+              : '';
+            return (
+              <li key={c.champion} className={[c.enoughSample ? '' : 'thin', isFilled ? 'filled-role' : ''].filter(Boolean).join(' ')}>
+                <div className="cand-head">
+                  <b>{c.champion}</b>
+                  <span className="role">{c.role ?? 'position unknown'}</span>
+                  {isFilled && <span className="filled-tag">Role filled</span>}
+                  <span className="sample">{c.enoughSample ? `${c.openGames} games` : 'few games'}</span>
+                  {canQuickBan && (
+                    <button type="button" className="quick-ban" aria-label={`Ban ${c.champion}`} onClick={() => onQuickBan(c.champion)}>
+                      Ban
+                    </button>
+                  )}
+                </div>
+                <div className="cand-stats" aria-hidden="true">
+                  <span>{c.picked.games}/{c.openGames} open</span>
+                  {c.picked.games > 0 && <span>{c.picked.wins}-{losses} W-L</span>}
+                  {c.fit && c.fit.openGames > 0 && fitLabel && (
+                    <span>
+                      {fitLabel}: {c.fit.pickedGames}/{c.fit.openGames}
+                    </span>
+                  )}
+                  {c.roleOpen && (
+                    <span>
+                      {c.roleOpen.role} pool {c.roleOpen.open.length}/{c.roleOpen.total}
+                    </span>
+                  )}
+                </div>
+                {/* Below the sample threshold the board gives counts only, so no percentage bars. */}
+                {c.enoughSample && (
+                  <div className="bars" aria-hidden="true">
+                    <Bar label="pick rate" value={c.weightedPickRate} />
+                    {c.weightedWinRange ? (
+                      <RangeBar low={c.weightedWinRange.low} high={c.weightedWinRange.high} />
+                    ) : (
+                      <span className="bar-label">no picked games</span>
+                    )}
+                  </div>
                 )}
-              </div>
-            )}
-            <p>{c.text}</p>
-          </li>
-        ))}
-      </ol>
+                <p className="cand-note">{c.text}</p>
+              </li>
+            );
+          })}
+        </ol>
+      )}
     </>
   );
 }
@@ -652,5 +794,182 @@ function ReportList({ title, lines, note, empty }: { title: string; lines: strin
         </ul>
       )}
     </div>
+  );
+}
+
+
+const fmtDur = (sec: number | null): string => {
+  if (sec === null || !Number.isFinite(sec)) return '—';
+  const rounded = Math.round(sec);
+  const m = Math.floor(rounded / 60);
+  const s = rounded % 60;
+  return `${m}m ${String(s).padStart(2, '0')}s`;
+};
+
+const fmtDeltaPts = (delta: number | null): string => {
+  if (delta === null || !Number.isFinite(delta)) return '—';
+  const pts = Math.round(delta * 100);
+  if (pts === 0) return '0pp';
+  return `${pts > 0 ? '+' : ''}${pts}pp`;
+};
+
+const fmtAvg = (v: number | null): string => (v === null || !Number.isFinite(v) ? '—' : v.toFixed(1).replace(/\.0$/, ''));
+
+const fmtDeltaNum = (delta: number | null): string => {
+  if (delta === null || !Number.isFinite(delta)) return '—';
+  const rounded = Math.round(delta * 10) / 10;
+  if (rounded === 0) return '0';
+  return `${rounded > 0 ? '+' : ''}${rounded.toFixed(1).replace(/\.0$/, '')}`;
+};
+
+const fmtDeltaDur = (delta: number | null): string => {
+  if (delta === null || !Number.isFinite(delta)) return '—';
+  const rounded = Math.round(delta);
+  if (rounded === 0) return '0s';
+  const sign = rounded > 0 ? '+' : '-';
+  const abs = Math.abs(rounded);
+  const m = Math.floor(abs / 60);
+  const s = abs % 60;
+  return m > 0 ? `${sign}${m}m ${String(s).padStart(2, '0')}s` : `${sign}${s}s`;
+};
+
+function MacroCompare({
+  teamA,
+  teamB,
+  teamAIsBlue,
+  cmp,
+}: {
+  teamA: string;
+  teamB: string;
+  teamAIsBlue: boolean;
+  cmp: MacroComparison;
+}) {
+  const showRate = (count: number, of: number, rate: number | null): string => {
+    if (of === 0) return '—';
+    if (of < cmp.minSample || rate === null || !Number.isFinite(rate)) return `${count}/${of}`;
+    return `${Math.round(rate * 100)}%`;
+  };
+  const edgeClass = (delta: number | null, mode: 'pts' | 'num'): string => {
+    if (delta === null || !Number.isFinite(delta)) return 'edge neutral';
+    const rounded = mode === 'pts' ? Math.round(delta * 100) : Math.round(delta * 10);
+    if (rounded === 0) return 'edge neutral';
+    return rounded > 0 ? 'edge pos' : 'edge neg';
+  };
+  const rows: { label: string; a: string; b: string; edge: string; cls: string }[] = [
+    {
+      label: 'First blood',
+      a: showRate(cmp.firstBlood.a.count, cmp.firstBlood.a.of, cmp.firstBlood.a.rate),
+      b: showRate(cmp.firstBlood.b.count, cmp.firstBlood.b.of, cmp.firstBlood.b.rate),
+      edge: fmtDeltaPts(cmp.firstBlood.delta),
+      cls: edgeClass(cmp.firstBlood.delta, 'pts'),
+    },
+    {
+      label: 'First tower',
+      a: showRate(cmp.firstTower.a.count, cmp.firstTower.a.of, cmp.firstTower.a.rate),
+      b: showRate(cmp.firstTower.b.count, cmp.firstTower.b.of, cmp.firstTower.b.rate),
+      edge: fmtDeltaPts(cmp.firstTower.delta),
+      cls: edgeClass(cmp.firstTower.delta, 'pts'),
+    },
+    {
+      label: 'First void grub',
+      a: showRate(cmp.firstVoidGrub.a.count, cmp.firstVoidGrub.a.of, cmp.firstVoidGrub.a.rate),
+      b: showRate(cmp.firstVoidGrub.b.count, cmp.firstVoidGrub.b.of, cmp.firstVoidGrub.b.rate),
+      edge: fmtDeltaPts(cmp.firstVoidGrub.delta),
+      cls: edgeClass(cmp.firstVoidGrub.delta, 'pts'),
+    },
+    {
+      label: 'Wins <30m',
+      a: showRate(cmp.shortGames.a.wins, cmp.shortGames.a.games, cmp.shortGames.a.winRate),
+      b: showRate(cmp.shortGames.b.wins, cmp.shortGames.b.games, cmp.shortGames.b.winRate),
+      edge: fmtDeltaPts(cmp.shortGames.delta),
+      cls: edgeClass(cmp.shortGames.delta, 'pts'),
+    },
+    {
+      label: 'Wins 30m+',
+      a: showRate(cmp.longGames.a.wins, cmp.longGames.a.games, cmp.longGames.a.winRate),
+      b: showRate(cmp.longGames.b.wins, cmp.longGames.b.games, cmp.longGames.b.winRate),
+      edge: fmtDeltaPts(cmp.longGames.delta),
+      cls: edgeClass(cmp.longGames.delta, 'pts'),
+    },
+    {
+      label: 'Avg dragons',
+      a: fmtAvg(cmp.dragons.a),
+      b: fmtAvg(cmp.dragons.b),
+      edge: fmtDeltaNum(cmp.dragons.delta),
+      cls: edgeClass(cmp.dragons.delta, 'num'),
+    },
+    {
+      label: 'Avg void grubs',
+      a: fmtAvg(cmp.voidGrubs.a),
+      b: fmtAvg(cmp.voidGrubs.b),
+      edge: fmtDeltaNum(cmp.voidGrubs.delta),
+      cls: edgeClass(cmp.voidGrubs.delta, 'num'),
+    },
+    {
+      label: 'Avg heralds',
+      a: fmtAvg(cmp.heralds.a),
+      b: fmtAvg(cmp.heralds.b),
+      edge: fmtDeltaNum(cmp.heralds.delta),
+      cls: edgeClass(cmp.heralds.delta, 'num'),
+    },
+    {
+      label: 'Avg barons',
+      a: fmtAvg(cmp.barons.a),
+      b: fmtAvg(cmp.barons.b),
+      edge: fmtDeltaNum(cmp.barons.delta),
+      cls: edgeClass(cmp.barons.delta, 'num'),
+    },
+    {
+      label: 'Avg towers',
+      a: fmtAvg(cmp.towers.a),
+      b: fmtAvg(cmp.towers.b),
+      edge: fmtDeltaNum(cmp.towers.delta),
+      cls: edgeClass(cmp.towers.delta, 'num'),
+    },
+    {
+      label: 'Avg game length',
+      a: fmtDur(cmp.durationSec.a),
+      b: fmtDur(cmp.durationSec.b),
+      edge: fmtDeltaDur(cmp.durationSec.delta),
+      cls: 'edge neutral',
+    },
+  ];
+  return (
+    <section className="macro-compare" aria-label="Head-to-head macro comparison">
+      <div className="macro-head">
+        <h2>Head-to-head macro</h2>
+        <span className="muted">
+          {cmp.gamesA} vs {cmp.gamesB} games
+        </span>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Metric</th>
+            <th scope="col" className={teamAIsBlue ? 'side-blue' : 'side-red'}>
+              {teamA}
+            </th>
+            <th scope="col" className={teamAIsBlue ? 'side-red' : 'side-blue'}>
+              {teamB}
+            </th>
+            <th scope="col" title={`Difference: ${teamA} minus ${teamB} (shown when both have >= ${cmp.minSample} games)`}>
+              Our edge
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.label}>
+              <th scope="row">{r.label}</th>
+              <td>{r.a}</td>
+              <td>{r.b}</td>
+              <td>
+                <span className={r.cls}>{r.edge}</span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
   );
 }
